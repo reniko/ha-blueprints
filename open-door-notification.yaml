@@ -1,5 +1,5 @@
 blueprint:
-  name: Persistent Door Lock Alert (v2.3.2)
+  name: Persistent Door Lock Alert (v2.3.3)
   description: >
     • Alerts when door is open, unlocked, or both, starting at the configured
       start‑time; clears (and optionally confirms) at end‑time or when door is safe  
@@ -127,9 +127,9 @@ variables:
   msg_secure:         !input message_secure
   notify_when_secure: !input notify_when_secure
 
-  door_open:      "{{ is_state(door_sensor, 'on') or is_state(door_sensor, 'open') }}"
+  door_open:      "{{ is_state(door_sensor, 'on') }}"
   door_unlocked:  "{{ is_state(lock_entity, 'unlocked') }}"
-  door_closed:    "{{ is_state(door_sensor, 'off') or is_state(door_sensor, 'closed') }}"
+  door_closed:    "{{ is_state(door_sensor, 'off') }}"
   show_lock_btn:  "{{ door_unlocked and door_closed }}"
 
   alert_message: >
