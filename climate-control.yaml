@@ -1,5 +1,5 @@
 blueprint:
-  name: Climate Control (Climate + Heater + Vent) with PV/Forecast, Logging & Push (v 2.5.0)
+  name: Climate Control (Climate + Heater + Vent) with PV/Forecast, Logging & Push (v 2.5.1)
   description: >
     Controls a climate entity and/or an external heater (switch/plug) based on
     inside/outside temperatures, prioritizes PV energy usage, optionally uses
@@ -7,6 +7,10 @@ blueprint:
     outside conditions are favorable.
 
     Adds: EVCC PV surplus option.
+
+    Changes in v2.5.1:
+    - notify target accepts a notify action (e.g. notify.family, a notify group)
+      as well as a notify entity; a notify action used to be dropped silently
 
     Changes in v2.5.0:
     - added climate_can_cool flag: disabling falls back from COOL to VENT (fan_only)
@@ -306,7 +310,9 @@ blueprint:
     notify_entity:
       name: Notify target (optional)
       description: >
-        Optional notify group. If set, sends a push message when mode changes.
+        Optional. A notify action like notify.family (for example a notify
+        group) or a notify entity like notify.my_phone. If set, sends a push
+        message when mode changes.
       default: []
       selector:
         text: {}
@@ -835,14 +841,29 @@ action:
           - condition: template
             value_template: "{{ has_notify and (not has_mode_helper or previous_mode != effective_mode) }}"
         sequence:
-          - action: notify.send_message
-            data:
-              entity_id: "{{ notify_entity }}"
-              title: "{{ log_name }}: {{ effective_mode }}"
-              message: >-
+          # A notify entity goes through notify.send_message; anything else is
+          # a notify action (legacy notify service or notify group), which
+          # notify.send_message would drop as a missing entity.
+          - variables:
+              notify_title: "{{ log_name }}: {{ effective_mode }}"
+              notify_message: >-
                 {{ effective_reason }}
                 (Prev={{ previous_mode }})
                 (Inside {{ inside_temp }}°C / Outside {{ outside_temp }}°C / PV {{ pv_surplus_w }}W)
+          - if:
+              - condition: template
+                value_template: "{{ notify_entity in states.notify | map(attribute='entity_id') | list }}"
+            then:
+              - action: notify.send_message
+                data:
+                  entity_id: "{{ notify_entity }}"
+                  title: "{{ notify_title }}"
+                  message: "{{ notify_message }}"
+            else:
+              - action: "{{ notify_entity }}"
+                data:
+                  title: "{{ notify_title }}"
+                  message: "{{ notify_message }}"
     default: []
 
   - action: input_datetime.set_datetime
