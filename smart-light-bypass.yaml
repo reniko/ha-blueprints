@@ -1,5 +1,5 @@
 blueprint:
-  name: Motion-Triggered Light with Bypass (v1.2)
+  name: Motion-Triggered Light with Bypass (v1.2.1)
   description: >
     Turns the light on/off based on motion and ambient light. Includes a
     physical bypass switch (e.g. Shelly Input) with an optional auto-off timer.
@@ -63,7 +63,6 @@ blueprint:
           unit_of_measurement: min
 
 mode: restart
-max_exceeded: silent
 
 variables:
   lux_sensor: !input illuminance_sensor
