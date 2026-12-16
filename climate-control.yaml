@@ -1,5 +1,5 @@
 blueprint:
-  name: Climate Control (Climate + Heater + Vent) with PV/Forecast, Logging & Push (v 2.5.1)
+  name: Climate Control (Climate + Heater + Vent) with PV/Forecast, Logging & Push (v 2.5.2)
   description: >
     Controls a climate entity and/or an external heater (switch/plug) based on
     inside/outside temperatures, prioritizes PV energy usage, optionally uses
@@ -7,6 +7,10 @@ blueprint:
     outside conditions are favorable.
 
     Adds: EVCC PV surplus option.
+
+    Changes in v2.5.2:
+    - push messages sent through a notify action carry a tag per automation,
+      so the Companion app replaces the previous message instead of stacking
 
     Changes in v2.5.1:
     - notify target accepts a notify action (e.g. notify.family, a notify group)
@@ -312,7 +316,10 @@ blueprint:
       description: >
         Optional. A notify action like notify.family (for example a notify
         group) or a notify entity like notify.my_phone. If set, sends a push
-        message when mode changes.
+        message when mode changes. Through a notify action the message carries
+        a tag per automation, so a new message replaces the previous one in the
+        Companion app; notify.send_message to a notify entity takes no tag, so
+        there every message stays.
       default: []
       selector:
         text: {}
@@ -843,7 +850,9 @@ action:
         sequence:
           # A notify entity goes through notify.send_message; anything else is
           # a notify action (legacy notify service or notify group), which
-          # notify.send_message would drop as a missing entity.
+          # notify.send_message would drop as a missing entity. Only the action
+          # passes data on: the tag makes the Companion app replace the previous
+          # message of this automation.
           - variables:
               notify_title: "{{ log_name }}: {{ effective_mode }}"
               notify_message: >-
@@ -864,6 +873,8 @@ action:
                 data:
                   title: "{{ notify_title }}"
                   message: "{{ notify_message }}"
+                  data:
+                    tag: "climate-control-{{ this.entity_id }}"
     default: []
 
   - action: input_datetime.set_datetime
