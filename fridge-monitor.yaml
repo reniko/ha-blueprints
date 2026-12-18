@@ -5,8 +5,9 @@ blueprint:
     notification per problem for as long as the problem lasts: a compartment
     too warm, a door left open, the fridge not reporting, a filter that is
     due. Each notification has its own tag; it is replaced while the problem
-    lasts and cleared as soon as it is gone. On start and on reload of
-    automations everything is evaluated again, so nothing stays behind.
+    lasts and cleared as soon as it is gone. On start, on reload of
+    automations and when run by hand everything is evaluated again, so
+    nothing stays behind.
 
 
     The notify services must be ones that take the companion app's extras
@@ -336,7 +337,7 @@ variables:
   message_offline: !input message_offline
   title_filter: !input title_filter
   message_filter: !input message_filter
-  t: "{{ trigger.id }}"
+  t: "{{ trigger.id | default('reevaluate') }}"
   freezer_values: >-
     {{ freezers | map('states') | select('is_number') | map('float') | list }}
   state_fridge: >-
