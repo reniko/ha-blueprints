@@ -1,0 +1,463 @@
+blueprint:
+  name: Fridge monitor
+  description: >
+    Watches a fridge (and optionally its freezer) and keeps one phone
+    notification per problem for as long as the problem lasts: a compartment
+    too warm, a door left open, the fridge not reporting, a filter that is
+    due. Each notification has its own tag; it is replaced while the problem
+    lasts and cleared as soon as it is gone. On start and on reload of
+    automations everything is evaluated again, so nothing stays behind.
+
+
+    The notify services must be ones that take the companion app's extras
+    (tag, channel, clear_notification): notify.mobile_app_<device> or a
+    notify group of those. The channel is an Android notification channel;
+    set its sound and importance in the app after the first notification.
+    Warnings and the filter reminder can go to different services and
+    channels.
+
+
+    The fridge temperature sensor also tells whether the fridge reports at
+    all: while it is unavailable or unknown for the offline delay, a
+    notification says so, because no temperature warning can come then.
+  domain: automation
+  source_url: https://github.com/reniko/ha-blueprints/blob/main/fridge-monitor.yaml
+  input:
+    sensors:
+      name: Sensors
+      collapsed: false
+      input:
+        fridge_temperature:
+          name: Fridge temperature
+          description: >-
+            Temperature of the fridge compartment. Also used to tell whether
+            the fridge reports at all.
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: temperature
+        freezer_temperature:
+          name: Freezer temperature
+          description: Temperature of the freezer compartment. Leave empty if there is none.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: temperature
+              multiple: true
+        doors:
+          name: Doors
+          description: Door sensors (on = open). Leave empty to skip door notifications.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: binary_sensor
+              multiple: true
+        door_names:
+          name: Door names
+          description: >-
+            Optional names for the doors in the notification, as entity ID:
+            name, e.g. binary_sensor.fridge_door: Fridge door. Doors without
+            a name here use their friendly name.
+          default: {}
+          selector:
+            object: {}
+        filter_sensor:
+          name: Filter status
+          description: Sensor with the filter status. Leave empty to skip filter reminders.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+              multiple: true
+        filter_due_states:
+          name: Filter due states
+          description: States of the filter status that mean the filter is due.
+          default:
+            - replace
+          selector:
+            text:
+              multiple: true
+
+    limits:
+      name: Limits and delays
+      collapsed: false
+      input:
+        fridge_max:
+          name: Fridge limit
+          description: Notify when the fridge stays above this temperature for the temperature delay.
+          default: 8
+          selector:
+            number:
+              min: -5
+              max: 20
+              step: 0.5
+              unit_of_measurement: °C
+              mode: box
+        freezer_max:
+          name: Freezer limit
+          description: Notify when the freezer stays above this temperature for the temperature delay.
+          default: -12
+          selector:
+            number:
+              min: -40
+              max: 5
+              step: 0.5
+              unit_of_measurement: °C
+              mode: box
+        temperature_delay:
+          name: Temperature delay
+          description: >-
+            How long a compartment must stay above its limit. Opening a door
+            or defrosting raises the temperature for a while.
+          default: 30
+          selector:
+            number:
+              min: 1
+              max: 240
+              unit_of_measurement: min
+        door_delay:
+          name: Door delay
+          description: How long a door must be open before the notification.
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 60
+              unit_of_measurement: min
+        offline_delay:
+          name: Offline delay
+          description: How long the fridge temperature must be unavailable or unknown.
+          default: 120
+          selector:
+            number:
+              min: 5
+              max: 1440
+              unit_of_measurement: min
+
+    notifications:
+      name: Notifications
+      collapsed: false
+      input:
+        notify_services:
+          name: Notify services
+          description: >-
+            For the warnings. Full service names, e.g.
+            notify.mobile_app_pixel or a notify group.
+          selector:
+            text:
+              multiple: true
+        filter_notify_services:
+          name: Notify services for the filter
+          description: Leave empty to use the notify services above.
+          default: []
+          selector:
+            text:
+              multiple: true
+        channel:
+          name: Channel
+          description: Android notification channel for the warnings.
+          default: Fridge
+          selector:
+            text: {}
+        filter_channel:
+          name: Filter channel
+          description: Android notification channel for the filter reminder.
+          default: Fridge filter
+          selector:
+            text: {}
+        tag_prefix:
+          name: Tag prefix
+          description: >-
+            Notification tags are this prefix plus _fridge, _freezer, _door,
+            _offline and _filter. Use a different prefix for each fridge.
+          default: fridge_monitor
+          selector:
+            text: {}
+
+    texts:
+      name: Texts
+      collapsed: true
+      input:
+        title_fridge:
+          name: Title, fridge too warm
+          default: Fridge too warm
+          selector:
+            text: {}
+        message_fridge:
+          name: Message, fridge too warm
+          description: "Placeholders: {temperature}, {limit}"
+          default: Fridge at {temperature} °C, limit {limit} °C.
+          selector:
+            text: {}
+        title_freezer:
+          name: Title, freezer too warm
+          default: Freezer too warm
+          selector:
+            text: {}
+        message_freezer:
+          name: Message, freezer too warm
+          description: "Placeholders: {temperature}, {limit}"
+          default: Freezer at {temperature} °C, limit {limit} °C.
+          selector:
+            text: {}
+        title_door:
+          name: Title, door open
+          default: Fridge open
+          selector:
+            text: {}
+        message_door:
+          name: Message, door open
+          description: "Placeholders: {doors}, {minutes}"
+          default: "{doors} open for more than {minutes} minutes."
+          selector:
+            text: {}
+        door_joiner:
+          name: Word between door names
+          default: and
+          selector:
+            text: {}
+        title_offline:
+          name: Title, not reporting
+          default: Fridge not reporting
+          selector:
+            text: {}
+        message_offline:
+          name: Message, not reporting
+          description: "Placeholders: {minutes}"
+          default: >-
+            No values from the fridge for {minutes} minutes. Temperature
+            warnings cannot come until it reports again.
+          selector:
+            text: {}
+        title_filter:
+          name: Title, filter due
+          default: Replace the filter
+          selector:
+            text: {}
+        message_filter:
+          name: Message, filter due
+          description: "Placeholders: {state}"
+          default: The fridge filter is due (status {state}).
+          selector:
+            text: {}
+
+mode: queued
+max: 10
+
+triggers:
+  - trigger: numeric_state
+    entity_id: !input fridge_temperature
+    above: !input fridge_max
+    for:
+      minutes: !input temperature_delay
+    id: fridge_warm
+  - trigger: numeric_state
+    entity_id: !input fridge_temperature
+    below: !input fridge_max
+    id: fridge_ok
+  - trigger: numeric_state
+    entity_id: !input freezer_temperature
+    above: !input freezer_max
+    for:
+      minutes: !input temperature_delay
+    id: freezer_warm
+  - trigger: numeric_state
+    entity_id: !input freezer_temperature
+    below: !input freezer_max
+    id: freezer_ok
+  - trigger: state
+    entity_id: !input fridge_temperature
+    to:
+      - unavailable
+      - unknown
+    for:
+      minutes: !input offline_delay
+    id: offline
+  - trigger: state
+    entity_id: !input fridge_temperature
+    from:
+      - unavailable
+      - unknown
+    id: online
+  - trigger: state
+    entity_id: !input doors
+    to: "on"
+    for:
+      minutes: !input door_delay
+    id: door_open
+  - trigger: state
+    entity_id: !input doors
+    from: "on"
+    to: "off"
+    id: door_closed
+  - trigger: state
+    entity_id: !input filter_sensor
+    to: null
+    id: filter
+  - trigger: homeassistant
+    event: start
+    id: reevaluate
+  - trigger: event
+    event_type: automation_reloaded
+    id: reevaluate
+
+variables:
+  fridge: !input fridge_temperature
+  freezers: !input freezer_temperature
+  doors: !input doors
+  door_names: !input door_names
+  filters: !input filter_sensor
+  filter_due_states: !input filter_due_states
+  fridge_max: !input fridge_max
+  freezer_max: !input freezer_max
+  door_delay: !input door_delay
+  offline_delay: !input offline_delay
+  notify_services: !input notify_services
+  filter_notify_services_input: !input filter_notify_services
+  filter_notify_services: >-
+    {{ filter_notify_services_input
+       if filter_notify_services_input | count > 0 else notify_services }}
+  channel: !input channel
+  filter_channel: !input filter_channel
+  tag_prefix: !input tag_prefix
+  title_fridge: !input title_fridge
+  message_fridge: !input message_fridge
+  title_freezer: !input title_freezer
+  message_freezer: !input message_freezer
+  title_door: !input title_door
+  message_door: !input message_door
+  door_joiner: !input door_joiner
+  title_offline: !input title_offline
+  message_offline: !input message_offline
+  title_filter: !input title_filter
+  message_filter: !input message_filter
+  t: "{{ trigger.id }}"
+  freezer_values: >-
+    {{ freezers | map('states') | select('is_number') | map('float') | list }}
+  state_fridge: >-
+    {%- if t == 'fridge_warm' -%} on
+    {%- elif t == 'fridge_ok' -%} off
+    {%- elif t == 'reevaluate' and is_number(states(fridge)) -%}
+    {{ 'on' if states(fridge) | float > fridge_max else 'off' }}
+    {%- endif -%}
+  state_freezer: >-
+    {%- if t == 'freezer_warm' -%} on
+    {%- elif t == 'freezer_ok'
+         and freezer_values | select('>', freezer_max) | list | count == 0 -%} off
+    {%- elif t == 'reevaluate' and freezers | count > 0
+         and freezer_values | count == freezers | count -%}
+    {{ 'on' if freezer_values | select('>', freezer_max) | list | count > 0 else 'off' }}
+    {%- endif -%}
+  state_offline: >-
+    {%- if t == 'offline' -%} on
+    {%- elif t in ['online', 'reevaluate'] and has_value(fridge) -%} off
+    {%- endif -%}
+  doors_open_long: >-
+    {%- set ns = namespace(names=[]) -%}
+    {%- for e in doors
+        if is_state(e, 'on')
+        and now() - states[e].last_changed >= timedelta(minutes=door_delay) -%}
+    {%- set ns.names = ns.names + [door_names[e] if e in door_names
+                                   else state_attr(e, 'friendly_name') or e] -%}
+    {%- endfor -%}
+    {{ ns.names }}
+  state_door: >-
+    {%- set open = doors | select('is_state', 'on') | list -%}
+    {%- if t == 'door_open' -%} on
+    {%- elif t == 'door_closed' and doors_open_long | count > 0 -%} on
+    {%- elif t == 'door_closed' and open | count == 0 -%}
+    {%- set ns = namespace(notified=now() - trigger.from_state.last_changed
+                                    >= timedelta(minutes=door_delay)) -%}
+    {%- for e in doors if e != trigger.entity_id
+          and states[e].last_changed > trigger.from_state.last_changed -%}
+    {%- set ns.notified = true -%}
+    {%- endfor -%}
+    {{ 'off' if ns.notified else '' }}
+    {%- elif t == 'reevaluate' and doors | count > 0
+         and doors | select('has_value') | list | count == doors | count -%}
+    {{ 'on' if doors_open_long | count > 0 else 'off' }}
+    {%- endif -%}
+  filter_states: "{{ filters | map('states') | list }}"
+  state_filter: >-
+    {%- if t in ['filter', 'reevaluate'] and filters | count > 0
+         and filters | select('has_value') | list | count == filters | count -%}
+    {{ 'on' if filter_states | select('in', filter_due_states) | list | count > 0
+       else 'off' }}
+    {%- endif -%}
+  notifications:
+    - tag: "{{ tag_prefix }}_fridge"
+      state: "{{ state_fridge }}"
+      services: "{{ notify_services }}"
+      channel: "{{ channel }}"
+      title: "{{ title_fridge }}"
+      message: >-
+        {{ message_fridge
+           | replace('{temperature}', states(fridge) | replace('.', ','))
+           | replace('{limit}', fridge_max | string | replace('.', ',')) }}
+    - tag: "{{ tag_prefix }}_freezer"
+      state: "{{ state_freezer }}"
+      services: "{{ notify_services }}"
+      channel: "{{ channel }}"
+      title: "{{ title_freezer }}"
+      message: >-
+        {{ message_freezer
+           | replace('{temperature}', freezer_values | map('string')
+                     | map('replace', '.', ',') | join(' / '))
+           | replace('{limit}', freezer_max | string | replace('.', ',')) }}
+    - tag: "{{ tag_prefix }}_offline"
+      state: "{{ state_offline }}"
+      services: "{{ notify_services }}"
+      channel: "{{ channel }}"
+      title: "{{ title_offline }}"
+      message: "{{ message_offline | replace('{minutes}', offline_delay | string) }}"
+    - tag: "{{ tag_prefix }}_door"
+      state: "{{ state_door }}"
+      services: "{{ notify_services }}"
+      channel: "{{ channel }}"
+      title: "{{ title_door }}"
+      message: >-
+        {{ message_door
+           | replace('{doors}', doors_open_long | join(' ' ~ door_joiner ~ ' '))
+           | replace('{minutes}', door_delay | string) }}
+    - tag: "{{ tag_prefix }}_filter"
+      state: "{{ state_filter }}"
+      services: "{{ filter_notify_services }}"
+      channel: "{{ filter_channel }}"
+      title: "{{ title_filter }}"
+      message: >-
+        {{ message_filter
+           | replace('{state}', filter_states | select('in', filter_due_states)
+                                 | join(', ')) }}
+
+actions:
+  - repeat:
+      for_each: "{{ notifications | selectattr('state', 'in', ['on', 'off']) | list }}"
+      sequence:
+        - variables:
+            notification: "{{ repeat.item }}"
+        - repeat:
+            for_each: "{{ notification.services }}"
+            sequence:
+              - if:
+                  - condition: template
+                    value_template: "{{ notification.state == 'on' }}"
+                then:
+                  - action: "{{ repeat.item }}"
+                    data:
+                      title: "{{ notification.title }}"
+                      message: "{{ notification.message }}"
+                      data:
+                        tag: "{{ notification.tag }}"
+                        channel: "{{ notification.channel }}"
+                        alert_once: true
+                else:
+                  - action: "{{ repeat.item }}"
+                    data:
+                      message: clear_notification
+                      data:
+                        tag: "{{ notification.tag }}"
