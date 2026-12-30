@@ -1,0 +1,562 @@
+blueprint:
+  name: Bathroom fan
+  description: >
+    Runs one bathroom fan for as long as there is at least one reason to:
+    someone showers, the room is occupied (optional) or a switch asks for it
+    (optional). When the last reason ends, the fan goes off. One automation
+    per fan is enough, the reasons cannot cancel each other.
+
+
+    **Shower:** starts when the humidity rises quickly or exceeds a limit.
+    Ends when the room is dry enough, or some minutes after the humidity
+    began to fall quickly, at the latest after the maximum run time. Another
+    quick rise starts the run over.
+
+
+    **Needed:** a humidity sensor and a derivative helper on it (Settings,
+    Devices & services, Helpers) with time unit minutes and a time window of
+    3 minutes.
+
+
+    On start of Home Assistant and on reload of automations a fan that is on
+    without any other reason is treated as a shower run, so it does not stay
+    on.
+
+
+    The texts of the notifications are German.
+  domain: automation
+  source_url: https://github.com/reniko/ha-blueprints/blob/main/bathroom-fan.yaml
+  homeassistant:
+    min_version: "2025.10.0"
+  input:
+    devices:
+      name: Devices
+      collapsed: false
+      input:
+        fan:
+          name: Fan
+          description: Switch or fan that runs the exhaust fan.
+          selector:
+            entity:
+              filter:
+                - domain:
+                    - switch
+                    - fan
+        humidity:
+          name: Humidity
+          description: Humidity sensor of the bathroom.
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: humidity
+        humidity_rate:
+          name: Humidity change per minute
+          description: Derivative helper on the humidity sensor, time unit minutes.
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  integration: derivative
+
+    shower:
+      name: Shower
+      description: The defaults suit most bathrooms.
+      collapsed: true
+      input:
+        rise:
+          name: "Start: quick rise"
+          description: >-
+            Starts when the humidity rises faster than this. Lower reacts to less steam, higher ignores small changes. Useful: 0.5 to 2.
+          default: 1
+          selector:
+            number:
+              min: 0.2
+              max: 5
+              step: 0.1
+              unit_of_measurement: "%/min"
+              mode: slider
+        high:
+          name: "Start: humidity above"
+          description: >-
+            Starts when the humidity exceeds this value, even without a quick rise. Useful: 75 to 85.
+          default: 80
+          selector:
+            number:
+              min: 60
+              max: 95
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        dry:
+          name: "End: dry enough at"
+          description: >-
+            The fan stops once the humidity is down to this value and no longer rises. Lower runs longer. Useful: about 10 above the usual humidity of the room.
+          default: 65
+          selector:
+            number:
+              min: 40
+              max: 75
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        fall:
+          name: "End: quick fall"
+          description: >-
+            A fall faster than this tells that the shower is over, then the follow-up time starts. Useful: -2 to -0.5.
+          default: -1
+          selector:
+            number:
+              min: -5
+              max: -0.2
+              step: 0.1
+              unit_of_measurement: "%/min"
+              mode: slider
+        shower_follow_up:
+          name: Follow-up time
+          description: >-
+            Minutes the fan keeps running after the quick fall, unless it is dry enough earlier. Useful: 5 to 15.
+          default: 10
+          selector:
+            number:
+              min: 0
+              max: 30
+              step: 1
+              unit_of_measurement: "min"
+              mode: slider
+        shower_min:
+          name: Minimum run time
+          description: >-
+            A shower run lasts at least this long. Useful: 5 to 15.
+          default: 10
+          selector:
+            number:
+              min: 0
+              max: 30
+              step: 1
+              unit_of_measurement: "min"
+              mode: slider
+        shower_max:
+          name: Maximum run time
+          description: >-
+            A shower run ends after this time at the latest. Useful: 30 to 60.
+          default: 40
+          selector:
+            number:
+              min: 10
+              max: 120
+              step: 1
+              unit_of_measurement: "min"
+              mode: slider
+
+    occupancy:
+      name: Occupancy (optional)
+      description: For a room with a toilet. Without a sensor this section does nothing.
+      collapsed: true
+      input:
+        occupied:
+          name: Occupied
+          description: >-
+            On while someone is in the room. A helper (toggle) is switched off
+            when the maximum time is reached.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain:
+                    - input_boolean
+                    - binary_sensor
+        occupied_delay:
+          name: Start after
+          description: >-
+            Shorter visits do not start the fan. 0 starts it at once. Useful: 1 to 3.
+          default: 2
+          selector:
+            number:
+              min: 0
+              max: 10
+              step: 0.5
+              unit_of_measurement: "min"
+              mode: slider
+        occupied_follow_up:
+          name: Follow-up time
+          description: >-
+            Minutes the fan keeps running after the room is free. Useful: 3 to 10.
+          default: 5
+          selector:
+            number:
+              min: 0
+              max: 30
+              step: 1
+              unit_of_measurement: "min"
+              mode: slider
+        occupied_max:
+          name: Maximum time
+          description: >-
+            After this time the room counts as free, in case the sensor hangs. Useful: 20 to 45.
+          default: 30
+          selector:
+            number:
+              min: 5
+              max: 120
+              step: 1
+              unit_of_measurement: "min"
+              mode: slider
+
+    manual:
+      name: Manual switch (optional)
+      description: Without a helper this section does nothing.
+      collapsed: true
+      input:
+        manual_switch:
+          name: Manual switch
+          description: >-
+            Helper (toggle) that a button or wall switch turns on and off. On
+            runs the fan, off ends that at once. A shower or occupancy run goes
+            on regardless.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: input_boolean
+        manual_time:
+          name: Run time
+          description: >-
+            The helper goes off by itself after this time. Useful: 5 to 15.
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 60
+              step: 1
+              unit_of_measurement: "min"
+              mode: slider
+
+    notifications:
+      name: Notifications
+      collapsed: true
+      input:
+        notify_level:
+          name: Notify
+          description: >-
+            Problems are: still above the start humidity after the maximum run
+            time, a sensor without values for an hour, the fan unavailable.
+          default: problems
+          selector:
+            select:
+              mode: list
+              options:
+                - label: Never
+                  value: never
+                - label: Problems only
+                  value: problems
+                - label: Every decision (debug)
+                  value: debug
+        notify_services:
+          name: Notify services
+          description: >-
+            Full service names, e.g. notify.mobile_app_pixel or a notify group.
+            Empty sends nothing.
+          default: []
+          selector:
+            text:
+              multiple: true
+        channel:
+          name: Channel
+          description: Android notification channel.
+          default: Bathroom fan
+          selector:
+            text: {}
+
+# One run lasts from the first reason until the last one has ended. It keeps
+# its state in "s" and decides anew on every change and at every deadline.
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: numeric_state
+    entity_id: !input humidity_rate
+    above: !input rise
+    id: rise
+  - trigger: numeric_state
+    entity_id: !input humidity
+    above: !input high
+    id: high
+  - trigger: state
+    entity_id: !input occupied
+    to: "on"
+    for:
+      minutes: !input occupied_delay
+    id: occupied
+  - trigger: state
+    entity_id: !input manual_switch
+    to: "on"
+    id: manual
+  - trigger: state
+    entity_id:
+      - !input humidity
+      - !input humidity_rate
+    to:
+      - unavailable
+      - unknown
+    for:
+      hours: 1
+    id: sensor
+  - trigger: homeassistant
+    event: start
+    id: start
+  - trigger: event
+    event_type: automation_reloaded
+    id: start
+
+variables:
+  fan: !input fan
+  humidity: !input humidity
+  humidity_rate: !input humidity_rate
+  rise: !input rise
+  high: !input high
+  dry: !input dry
+  fall: !input fall
+  shower_follow_up: !input shower_follow_up
+  shower_min: !input shower_min
+  shower_max: !input shower_max
+  occupied: !input occupied
+  occupied_delay: !input occupied_delay
+  occupied_follow_up: !input occupied_follow_up
+  occupied_max: !input occupied_max
+  manual_switch: !input manual_switch
+  manual_time: !input manual_time
+  notify_level: !input notify_level
+  notify_services: !input notify_services
+  channel: !input channel
+  t: "{{ trigger.id | default('start') }}"
+  title: "{{ this.attributes.friendly_name | default('Bathroom fan') }}"
+
+actions:
+  - variables:
+      # shower/occ/man: reason active. *_start, fell, left: timestamps, 0 = not
+      # yet. blocked: occupancy ran into its maximum time. high starts as "true"
+      # when it is already humid, so that only exceeding the limit starts a run.
+      s:
+        first: true
+        want: false
+        shower: false
+        shower_start: 0
+        fell: 0
+        rising: false
+        high: "{{ t not in ['high', 'start'] and states(humidity) | float(0) > high }}"
+        occ: false
+        occ_start: 0
+        left: 0
+        blocked: false
+        man: false
+        events: []
+        problems: []
+        reset_occ: false
+        reset_man: false
+        wait: 60
+  - repeat:
+      sequence:
+        - variables:
+            s: >-
+              {%- set ts = now().timestamp() -%}
+              {%- set hum = states(humidity) | float(none) -%}
+              {%- set rate = states(humidity_rate) | float(0) -%}
+              {%- set rising = rate > rise -%}
+              {%- set is_high = hum is not none and hum > high -%}
+              {%- set occ_on = occupied is string and is_state(occupied, 'on') -%}
+              {%- set occ_since = states[occupied].last_changed.timestamp() if occ_on else 0 -%}
+              {%- set man_on = manual_switch is string and is_state(manual_switch, 'on') -%}
+              {%- set man_since = states[manual_switch].last_changed.timestamp() if man_on else 0 -%}
+              {%- set n = namespace(shower=s.shower, start=s.shower_start, fell=s.fell,
+                    occ=s.occ, occ_start=s.occ_start, left=s.left, blocked=s.blocked,
+                    ev=[], prob=[], reset_occ=false, reset_man=false) -%}
+
+              {#- Manual switch -#}
+              {%- set man = man_on and ts - man_since < manual_time * 60 - 0.5 -%}
+              {%- if man_on and not man -%}
+                {%- set n.reset_man = true -%}
+              {%- endif -%}
+              {%- if man and not s.man -%}
+                {%- set n.ev = n.ev + ['Von Hand eingeschaltet, ' ~ manual_time | round(0) ~ ' min'] -%}
+              {%- elif s.man and not man -%}
+                {%- set n.ev = n.ev + ['Handlauf zu Ende (' ~ ('Zeit um' if man_on else 'ausgeschaltet') ~ ')'] -%}
+              {%- endif -%}
+
+              {#- Occupancy -#}
+              {%- if not occ_on -%}
+                {%- set n.blocked = false -%}
+              {%- endif -%}
+              {%- if occ_on and not n.blocked -%}
+                {%- if not n.occ and ts - occ_since >= occupied_delay * 60 - 0.5 -%}
+                  {%- set n.occ = true -%}
+                  {%- set n.occ_start = ts -%}
+                  {%- set n.left = 0 -%}
+                  {%- set n.ev = n.ev + ['Raum belegt'] -%}
+                {%- elif n.occ and n.left > 0 -%}
+                  {%- set n.occ_start = ts -%}
+                  {%- set n.left = 0 -%}
+                  {%- set n.ev = n.ev + ['Raum wieder belegt'] -%}
+                {%- elif n.occ and ts - n.occ_start >= occupied_max * 60 - 0.5 -%}
+                  {%- set n.blocked = true -%}
+                  {%- set n.reset_occ = occupied.startswith('input_boolean.') -%}
+                  {%- set n.left = ts -%}
+                  {%- set n.ev = n.ev + ['Raum zu lange belegt, gilt als frei'] -%}
+                {%- endif -%}
+              {%- elif n.occ and n.left == 0 -%}
+                {%- set n.left = ts -%}
+                {%- set n.ev = n.ev + ['Raum frei, Nachlauf ' ~ occupied_follow_up | round(0) ~ ' min'] -%}
+              {%- endif -%}
+              {%- if n.occ and n.left > 0 and ts - n.left >= occupied_follow_up * 60 - 0.5 -%}
+                {%- set n.occ = false -%}
+                {%- set n.ev = n.ev + ['Belegungslauf zu Ende'] -%}
+              {%- endif -%}
+
+              {#- Shower: start -#}
+              {%- if rising and not s.rising -%}
+                {%- set n.ev = n.ev + ['Feuchte steigt schnell'
+                      ~ (', Lauf beginnt von vorn' if n.shower else '')] -%}
+                {%- set n.shower = true -%}
+                {%- set n.start = ts -%}
+                {%- set n.fell = 0 -%}
+              {%- elif is_high and not s.high and not n.shower -%}
+                {%- set n.ev = n.ev + ['Feuchte über ' ~ high | round(0) ~ ' %'] -%}
+                {%- set n.shower = true -%}
+                {%- set n.start = ts -%}
+                {%- set n.fell = 0 -%}
+              {%- elif s.first and t == 'start' and is_state(fan, 'on')
+                    and not n.occ and not man -%}
+                {%- set n.ev = n.ev + ['Lüfter lief schon, Lauf übernommen'] -%}
+                {%- set n.shower = true -%}
+                {%- set n.start = ts -%}
+                {%- set n.fell = 0 -%}
+              {%- endif -%}
+
+              {#- Shower: end -#}
+              {%- if n.shower -%}
+                {%- if n.fell == 0 and rate < fall -%}
+                  {%- set n.fell = ts -%}
+                  {%- set n.ev = n.ev + ['Feuchte fällt schnell, noch höchstens '
+                        ~ shower_follow_up | round(0) ~ ' min'] -%}
+                {%- endif -%}
+                {%- set ran = ts - n.start + 0.5 -%}
+                {%- set min_done = ran >= shower_min * 60 -%}
+                {%- if ran >= shower_max * 60 -%}
+                  {%- set n.shower = false -%}
+                  {%- set n.ev = n.ev + ['Höchstlaufzeit erreicht'] -%}
+                  {%- if is_high -%}
+                    {%- set n.prob = n.prob + ['Nach ' ~ shower_max | round(0)
+                          ~ ' min immer noch zu feucht'] -%}
+                  {%- endif -%}
+                {%- elif min_done and hum is not none and hum <= dry and rate < 0.2 -%}
+                  {%- set n.shower = false -%}
+                  {%- set n.ev = n.ev + ['Trocken genug'] -%}
+                {%- elif min_done and n.fell > 0
+                      and ts - n.fell >= shower_follow_up * 60 - 0.5 -%}
+                  {%- set n.shower = false -%}
+                  {%- set n.ev = n.ev + ['Nachlauf zu Ende'] -%}
+                {%- endif -%}
+                {%- if not n.shower and hum is none -%}
+                  {%- set n.prob = n.prob + ['Feuchtesensor liefert keine Werte'] -%}
+                {%- endif -%}
+              {%- endif -%}
+
+              {#- Result -#}
+              {%- if s.first and t == 'sensor' -%}
+                {%- set n.prob = n.prob + ['Feuchtesensor liefert seit einer Stunde keine Werte'] -%}
+              {%- endif -%}
+              {%- set want = n.shower or n.occ or man -%}
+              {%- if want != s.want -%}
+                {%- set n.ev = n.ev + ['Lüfter ' ~ ('an' if want else 'aus')] -%}
+                {%- if states(fan) in ['unavailable', 'unknown'] -%}
+                  {%- set n.prob = n.prob + ['Lüfter nicht erreichbar, sollte '
+                        ~ ('an' if want else 'aus') ~ 'gehen'] -%}
+                {%- endif -%}
+              {%- endif -%}
+
+              {#- Wait until the next deadline. After a decision look again soon:
+                  a change during the actions below would otherwise be missed. -#}
+              {%- set due = [
+                    n.start + shower_min * 60 if n.shower else 0,
+                    n.start + shower_max * 60 if n.shower else 0,
+                    n.fell + shower_follow_up * 60 if n.shower and n.fell > 0 else 0,
+                    occ_since + occupied_delay * 60 if occ_on and not n.occ and not n.blocked else 0,
+                    n.occ_start + occupied_max * 60 if n.occ and n.left == 0 else 0,
+                    n.left + occupied_follow_up * 60 if n.occ and n.left > 0 else 0,
+                    man_since + manual_time * 60 if man else 0,
+                    ts + 600] | select('>', ts) | min -%}
+              {{ dict(first=false, want=want,
+                      shower=n.shower, shower_start=n.start, fell=n.fell,
+                      rising=rising, high=is_high,
+                      occ=n.occ, occ_start=n.occ_start, left=n.left, blocked=n.blocked,
+                      man=man, events=n.ev, problems=n.prob, switch=want != s.want,
+                      reset_occ=n.reset_occ, reset_man=n.reset_man,
+                      wait=2 if n.ev | count > 0 else [due - ts, 1] | max) }}
+        - if:
+            - condition: template
+              value_template: "{{ s.switch }}"
+          then:
+            - action: "homeassistant.turn_{{ 'on' if s.want else 'off' }}"
+              target:
+                entity_id: !input fan
+              continue_on_error: true
+        - if:
+            - condition: template
+              value_template: "{{ s.reset_man }}"
+          then:
+            - action: input_boolean.turn_off
+              target:
+                entity_id: "{{ manual_switch }}"
+        - if:
+            - condition: template
+              value_template: "{{ s.reset_occ }}"
+          then:
+            - action: input_boolean.turn_off
+              target:
+                entity_id: "{{ occupied }}"
+        - if:
+            - condition: template
+              value_template: >-
+                {{ (notify_level == 'debug' and (s.events + s.problems) | count > 0)
+                   or (notify_level == 'problems' and s.problems | count > 0) }}
+          then:
+            - variables:
+                message: >-
+                  {{ ((s.events if notify_level == 'debug' else [])
+                      + s.problems | map('regex_replace', '^', '⚠️ ') | list) | join('\n') }}
+
+                  Feuchte {{ states(humidity) | replace('.', ',') }} %,
+                  Änderung {{ states(humidity_rate) | replace('.', ',') }} %/min
+            - repeat:
+                for_each: "{{ notify_services }}"
+                sequence:
+                  - action: "{{ repeat.item }}"
+                    data:
+                      title: "{{ title }}"
+                      message: "{{ message }}"
+                      data:
+                        channel: "{{ channel }}"
+                        group: "{{ channel }}"
+                    continue_on_error: true
+        - if:
+            - condition: template
+              value_template: "{{ s.want or s.events | count > 0 }}"
+          then:
+            - wait_for_trigger:
+                - trigger: state
+                  entity_id:
+                    - !input humidity
+                    - !input humidity_rate
+                  to: null
+                - trigger: state
+                  entity_id: !input occupied
+                  to: null
+                - trigger: state
+                  entity_id: !input manual_switch
+                  to: null
+              timeout:
+                seconds: "{{ s.wait }}"
+              continue_on_timeout: true
+      until:
+        - condition: template
+          value_template: "{{ not s.want and s.events | count == 0 }}"
