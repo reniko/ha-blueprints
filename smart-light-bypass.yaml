@@ -1,10 +1,11 @@
 blueprint:
-  name: Motion-Triggered Light with Bypass (v1.2.1)
+  name: Motion-Triggered Light with Bypass (v1.3.0)
   description: >
     Turns the light on/off based on motion and ambient light. Includes a
     physical bypass switch (e.g. Shelly Input) with an optional auto-off timer.
     When the timer expires, the light turns off (unless there is motion) and
-    motion control takes over again, even while the switch stays on.
+    motion control takes over again, even while the switch stays on. If the
+    bypass switch is a helper (input_boolean), it is turned off as well.
   domain: automation
   source_url: https://github.com/reniko/ha-blueprints/blob/main/smart-light-bypass.yaml
   input:
@@ -133,6 +134,19 @@ action:
       # ==========================================
       # SCENARIO E: BYPASS AUTO-OFF TIME REACHED
       # ==========================================
+      # A helper is turned off too, so that it shows the real state. That
+      # triggers bypass_off, which turns the light off unless there is motion.
+      - conditions:
+          - condition: trigger
+            id: 'bypass_expired'
+          - condition: template
+            value_template: "{{ auto_off_min | float(0) > 0 and bypass_entity.startswith('input_boolean.') }}"
+        sequence:
+          - service: input_boolean.turn_off
+            target:
+              entity_id: "{{ bypass_entity }}"
+
+      # Any other switch keeps its position, so only the light is turned off
       - conditions:
           - condition: trigger
             id: 'bypass_expired'
