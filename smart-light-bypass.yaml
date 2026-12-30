@@ -5,7 +5,9 @@ blueprint:
     physical bypass switch (e.g. Shelly Input) with an optional auto-off timer.
     When the timer expires, the light turns off (unless there is motion) and
     motion control takes over again, even while the switch stays on. If the
-    bypass switch is a helper (input_boolean), it is turned off as well.
+    bypass switch is a helper (input_boolean), it is turned off as well, also
+    when the light is turned off elsewhere (e.g. on a dashboard) and, with an
+    auto-off time, when Home Assistant starts.
   domain: automation
   source_url: https://github.com/reniko/ha-blueprints/blob/main/smart-light-bypass.yaml
   input:
@@ -118,6 +120,33 @@ trigger:
       minutes: "{{ auto_off_trig | int(0) if auto_off_trig | int(0) > 0 else 525600 }}"
     id: 'bypass_expired'
 
+  # 6. Light turned off elsewhere. The two seconds skip a short false report.
+  - platform: state
+    entity_id: !input target_light
+    from: 'on'
+    to: 'off'
+    for:
+      seconds: 2
+    id: 'light_off'
+
+  # 7. A restart loses the running auto-off time
+  - platform: homeassistant
+    event: start
+    id: 'ha_start'
+
+# Checked before a run starts, so that these two triggers do not cancel another
+# run (mode restart). They only concern a helper that is on. The helper must have
+# been on before the light went off: otherwise it was just switched on and the
+# light has not reported back yet.
+condition:
+  - condition: template
+    value_template: >
+      {{ trigger.id not in ['light_off', 'ha_start']
+         or (bypass_entity.startswith('input_boolean.')
+             and is_state(bypass_entity, 'on')
+             and (auto_off_min | float(0) > 0 if trigger.id == 'ha_start'
+                  else states[bypass_entity].last_changed < trigger.to_state.last_changed)) }}
+
 action:
   - choose:
       # ==========================================
@@ -136,6 +165,17 @@ action:
       # ==========================================
       # A helper is turned off too, so that it shows the real state. That
       # triggers bypass_off, which turns the light off unless there is motion.
+      # The same applies when the light was turned off elsewhere or HA started.
+      - conditions:
+          - condition: trigger
+            id:
+              - 'light_off'
+              - 'ha_start'
+        sequence:
+          - service: input_boolean.turn_off
+            target:
+              entity_id: "{{ bypass_entity }}"
+
       - conditions:
           - condition: trigger
             id: 'bypass_expired'
