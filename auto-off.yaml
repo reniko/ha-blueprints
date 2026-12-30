@@ -1,0 +1,118 @@
+blueprint:
+  name: Auto off with timer (v1.0.0)
+  description: >
+    Switches a light off some time after it was switched on, no matter how. A
+    timer helper counts the time, so a dashboard can show what is left.
+
+
+    **Keep it on:** cancel or pause the timer, for example on the dashboard.
+    The light then stays on until someone switches it off. The next time it is
+    switched on, the timer runs again.
+
+
+    When Home Assistant starts, or the light comes back from unavailable, and
+    it is on without a running timer, the timer starts again. So a light never
+    stays on by accident, but a light that was kept on goes off as well.
+
+
+    **Needed:** a timer helper of its own (Settings, Devices & services,
+    Helpers). Turn on "Restore" there, and set its duration to the one chosen
+    here, which then also counts when the timer is started by hand.
+  domain: automation
+  source_url: https://github.com/reniko/ha-blueprints/blob/main/auto-off.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    target_entity:
+      name: Light
+      description: Light, switch, fan or helper to switch off.
+      selector:
+        entity:
+          filter:
+            - domain:
+                - light
+                - switch
+                - fan
+                - input_boolean
+    timer_helper:
+      name: Timer
+      description: Timer helper that only this automation uses.
+      selector:
+        entity:
+          filter:
+            - domain: timer
+    duration:
+      name: Duration
+      description: Time from switching on until switching off.
+      default:
+        hours: 0
+        minutes: 2
+        seconds: 0
+      selector:
+        duration: {}
+
+# The timer runs on its own, every run here only takes a moment
+mode: queued
+
+variables:
+  target_entity: !input target_entity
+  timer_helper: !input timer_helper
+
+triggers:
+  - trigger: state
+    entity_id: !input target_entity
+    to: "on"
+    id: "on"
+  - trigger: state
+    entity_id: !input target_entity
+    to: "off"
+    id: "off"
+  # Only the end of the time, a cancelled timer does not send this event
+  - trigger: event
+    event_type: timer.finished
+    event_data:
+      entity_id: !input timer_helper
+    id: finished
+  - trigger: homeassistant
+    event: start
+    id: start
+
+actions:
+  - choose:
+      - alias: Time is up
+        conditions:
+          - condition: trigger
+            id: finished
+        sequence:
+          - action: homeassistant.turn_off
+            target:
+              entity_id: !input target_entity
+      - alias: Light went off
+        conditions:
+          - condition: trigger
+            id: "off"
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ not is_state(timer_helper, 'idle') }}"
+            then:
+              - action: timer.cancel
+                target:
+                  entity_id: !input timer_helper
+    # Switched on, back from unavailable, start of Home Assistant, run by hand
+    default:
+      - if:
+          - alias: On, and just switched on or without a running timer
+            condition: template
+            value_template: >-
+              {{ is_state(target_entity, 'on')
+                 and (not is_state(timer_helper, 'active')
+                      or (trigger.id | default('') == 'on'
+                          and trigger.from_state is not none
+                          and trigger.from_state.state == 'off')) }}
+        then:
+          - action: timer.start
+            target:
+              entity_id: !input timer_helper
+            data:
+              duration: !input duration
