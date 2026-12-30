@@ -1,0 +1,243 @@
+blueprint:
+  name: Room occupancy by door and motion (v1.0.0)
+  description: >
+    Tells whether someone is in a closed room, such as a bathroom, even when
+    they sit still. The result is a toggle helper that other automations can
+    use.
+
+
+    **Occupied:** all doors are closed and a motion sensor detects new motion,
+    or motion is still reported once the doors have been closed for the door
+    delay.
+
+
+    **Free:** a door opens. When Home Assistant starts, an open door also
+    means free. Without motion the room stays occupied until then, unless a
+    maximum time without motion is set.
+
+
+    One automation and one helper per room.
+  domain: automation
+  source_url: https://github.com/reniko/ha-blueprints/blob/main/room-occupancy.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    doors:
+      name: Doors
+      description: Contact sensors of all doors of the room (on = open).
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+          multiple: true
+    motion:
+      name: Motion sensors
+      description: Motion sensors that only see the inside of the room.
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+          multiple: true
+    occupied:
+      name: Occupied helper
+      description: Toggle helper that is on while the room is occupied.
+      selector:
+        entity:
+          filter:
+            - domain: input_boolean
+    door_delay:
+      name: Door delay
+      description: >-
+        Must be longer than the motion sensor keeps reporting motion after the
+        last one, with 10 to 15 s to spare. Otherwise the room counts as
+        occupied after someone has left and closed the door.
+      default: 45
+      selector:
+        number:
+          min: 1
+          max: 300
+          step: 1
+          unit_of_measurement: "s"
+          mode: slider
+    max_quiet:
+      name: Maximum time without motion
+      description: >-
+        The room counts as free after this time without motion, in case the
+        report of a door got lost. Too short, and it ends while someone sits
+        still. Useful: 30 to 60. 0 turns this off.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 240
+          step: 5
+          unit_of_measurement: "min"
+          mode: slider
+
+# Only the wait after a start of Home Assistant takes time, and any later
+# decision replaces it
+mode: restart
+
+variables:
+  doors: !input doors
+  motion: !input motion
+  occupied: !input occupied
+  door_delay: !input door_delay
+  max_quiet: !input max_quiet
+
+triggers:
+  # Coming back from unavailable is no new motion
+  - trigger: state
+    entity_id: !input motion
+    from: "off"
+    to: "on"
+    id: motion
+  - trigger: state
+    entity_id: !input doors
+    to: "off"
+    for:
+      seconds: !input door_delay
+    id: closed
+  - trigger: state
+    entity_id: !input doors
+    to: "on"
+    id: open
+  - trigger: state
+    entity_id: !input motion
+    to: "off"
+    for:
+      minutes: !input max_quiet
+    id: quiet
+  - trigger: homeassistant
+    event: start
+    id: start
+
+conditions:
+  - alias: Does this change anything?
+    condition: or
+    conditions:
+      - alias: New motion behind closed doors
+        condition: and
+        conditions:
+          - condition: trigger
+            id: motion
+          - condition: state
+            entity_id: !input occupied
+            state: "off"
+          - condition: state
+            entity_id: !input doors
+            state: "off"
+      - alias: Still motion after all doors have been closed for the delay
+        condition: and
+        conditions:
+          - condition: trigger
+            id: closed
+          - condition: state
+            entity_id: !input occupied
+            state: "off"
+          - condition: state
+            entity_id: !input motion
+            match: any
+            state: "on"
+          - condition: template
+            value_template: >-
+              {% set ns = namespace(ok=true) %}
+              {% for d in doors %}
+                {% if not is_state(d, 'off')
+                      or (now() - states[d].last_changed).total_seconds() < door_delay - 0.5 %}
+                  {% set ns.ok = false %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.ok }}
+      - alias: Door opened
+        condition: and
+        conditions:
+          - condition: trigger
+            id: open
+          - condition: state
+            entity_id: !input occupied
+            state: "on"
+      - alias: No motion for the maximum time
+        condition: and
+        conditions:
+          - condition: trigger
+            id: quiet
+          - condition: state
+            entity_id: !input occupied
+            state: "on"
+          - condition: template
+            value_template: >-
+              {% set ns = namespace(ok=max_quiet > 0) %}
+              {% for m in motion if has_value(m) %}
+                {% if is_state(m, 'on')
+                      or (now() - states[m].last_changed).total_seconds() < max_quiet * 60 - 0.5 %}
+                  {% set ns.ok = false %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.ok }}
+      - alias: Occupied at the start of Home Assistant
+        condition: and
+        conditions:
+          - condition: trigger
+            id: start
+          - condition: state
+            entity_id: !input occupied
+            state: "on"
+
+actions:
+  - choose:
+      - alias: Occupied
+        conditions:
+          - condition: trigger
+            id:
+              - motion
+              - closed
+        sequence:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: !input occupied
+      - alias: Free
+        conditions:
+          - condition: trigger
+            id:
+              - open
+              - quiet
+        sequence:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: !input occupied
+      - alias: Start with an open door
+        conditions:
+          - condition: state
+            entity_id: !input doors
+            match: any
+            state: "on"
+        sequence:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: !input occupied
+      # The time without motion counted before the start is lost
+      - alias: Start with closed doors
+        conditions:
+          - condition: trigger
+            id: start
+          - condition: template
+            value_template: "{{ max_quiet > 0 }}"
+        sequence:
+          - delay:
+              minutes: !input max_quiet
+          - if:
+              - condition: template
+                value_template: >-
+                  {% set ns = namespace(ok=true) %}
+                  {% for m in motion if has_value(m) %}
+                    {% if is_state(m, 'on')
+                          or (now() - states[m].last_changed).total_seconds() < max_quiet * 60 - 0.5 %}
+                      {% set ns.ok = false %}
+                    {% endif %}
+                  {% endfor %}
+                  {{ ns.ok }}
+            then:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: !input occupied
