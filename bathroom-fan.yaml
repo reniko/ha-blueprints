@@ -1,5 +1,5 @@
 blueprint:
-  name: Bathroom fan
+  name: Bathroom fan (v1.0.0)
   description: >
     Runs one bathroom fan for as long as there is at least one reason to:
     someone showers, the room is occupied (optional) or a switch asks for it

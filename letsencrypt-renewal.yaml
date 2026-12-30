@@ -1,5 +1,5 @@
 blueprint:
-  name: Let's Encrypt Renewal
+  name: Let's Encrypt renewal (v1.0.0)
   description: >
     • Checks the certificate once a day and starts the Let's Encrypt add-on
       when it expires within the configured number of days (or when the

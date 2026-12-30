@@ -1,5 +1,5 @@
 blueprint:
-  name: Weather Notification Automation
+  name: Weather notification (v1.0.0)
   description: Send weather notifications based on the content of an input_text entity or on a time schedule.
   domain: automation
   input:

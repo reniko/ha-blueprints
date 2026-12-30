@@ -1,5 +1,5 @@
 blueprint:
-  name: Fridge monitor
+  name: Fridge monitor (v1.0.0)
   description: >
     Watches a fridge (and optionally its freezer) and keeps one phone
     notification per problem for as long as the problem lasts: a compartment

@@ -1,5 +1,5 @@
 blueprint:
-  name: Room occupancy by door and motion (v1.0.0)
+  name: Room occupancy (v1.0.0)
   description: >
     Tells whether someone is in a closed room, such as a bathroom, even when
     they sit still. The result is a toggle helper that other automations can

@@ -1,5 +1,5 @@
 blueprint:
-  name: Motion-Triggered Light with Bypass (v1.3.0)
+  name: Smart light bypass (v1.3.0)
   description: >
     Turns the light on/off based on motion and ambient light. Includes a
     physical bypass switch (e.g. Shelly Input) with an optional auto-off timer.

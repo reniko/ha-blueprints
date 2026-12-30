@@ -1,5 +1,5 @@
 blueprint:
-  name: Auto off with timer (v1.0.0)
+  name: Auto off (v1.0.0)
   description: >
     Switches a light off some time after it was switched on, no matter how. A
     timer helper counts the time, so a dashboard can show what is left.

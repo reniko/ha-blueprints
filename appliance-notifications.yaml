@@ -1,5 +1,5 @@
 blueprint:
-  name: Appliance Notifications
+  name: Appliance notifications (v1.0.0)
   description: Tracks appliance runtime, energy consumption, and cycles. Sends notifications for start, end, and service reminders.
   domain: automation
 

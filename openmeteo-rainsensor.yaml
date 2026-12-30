@@ -1,5 +1,5 @@
 blueprint:
-  name: Openmeteo Regensensor - Text
+  name: Open-Meteo rain sensor (v1.0.0)
   description: Assign text to input_text based on a openweather rest sensor
   domain: automation
   input:
