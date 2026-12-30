@@ -1,0 +1,225 @@
+blueprint:
+  name: Battery monitor (v1.0.0)
+  description: >
+    Checks all battery sensors once a day and notifies about batteries that
+    are newly low and sensors that have stopped reporting. What has been
+    reported once only comes back in the weekly reminder, until it is fixed.
+
+
+    Finds sensors with device class battery and unit % as well as binary
+    sensors with device class battery by itself. To leave some out (phones,
+    vacuums, home batteries), give the entity or its device the exclude label.
+
+
+    Each notification replaces the last one, and it is cleared once everything
+    is fine. Run by hand, it reports everything that is open.
+
+
+    **Needed:** a text helper of its own as memory (Settings, Devices &
+    services, Helpers) with a maximum length of 255. That is enough for 36
+    batteries at the same time.
+
+
+    A sensor counts as gone after the time set here. A restart of Home
+    Assistant can start that time over. The texts of the notifications are
+    German.
+  domain: automation
+  source_url: https://github.com/reniko/ha-blueprints/blob/main/battery-monitor.yaml
+  homeassistant:
+    min_version: "2025.10.0"
+  input:
+    memory:
+      name: Memory
+      description: Text helper that only this automation uses. Maximum length 255.
+      selector:
+        entity:
+          filter:
+            - domain: input_text
+    exclude_label:
+      name: Exclude label
+      description: Entities and devices with one of these labels are left out.
+      default: []
+      selector:
+        label:
+          multiple: true
+    check_time:
+      name: Time
+      description: Time of the daily check.
+      default: "20:00:00"
+      selector:
+        time: {}
+    threshold:
+      name: Low at
+      description: >-
+        At or below this level a battery is low. It counts as fixed when it is
+        more than 5 points above.
+      default: 20
+      selector:
+        number:
+          min: 1
+          max: 90
+          step: 1
+          unit_of_measurement: "%"
+          mode: slider
+    offline_hours:
+      name: Gone after
+      description: A sensor without values for this long is reported.
+      default: 24
+      selector:
+        number:
+          min: 1
+          max: 168
+          step: 1
+          unit_of_measurement: "h"
+          mode: slider
+    reminder_day:
+      name: Weekly reminder
+      description: On this day everything that is still open is reported.
+      default: "7"
+      selector:
+        select:
+          mode: dropdown
+          options:
+            - label: Never
+              value: "0"
+            - label: Monday
+              value: "1"
+            - label: Tuesday
+              value: "2"
+            - label: Wednesday
+              value: "3"
+            - label: Thursday
+              value: "4"
+            - label: Friday
+              value: "5"
+            - label: Saturday
+              value: "6"
+            - label: Sunday
+              value: "7"
+    notify_services:
+      name: Notify services
+      description: >-
+        Full service names, e.g. notify.mobile_app_pixel or a notify group of
+        those.
+      selector:
+        text:
+          multiple: true
+    channel:
+      name: Channel
+      description: Android notification channel.
+      default: Battery
+      selector:
+        text: {}
+
+mode: single
+
+triggers:
+  - trigger: time
+    at: !input check_time
+    id: check
+
+variables:
+  memory: !input memory
+  exclude_label: !input exclude_label
+  threshold: !input threshold
+  offline_hours: !input offline_hours
+  reminder_day: !input reminder_day
+  notify_services: !input notify_services
+  channel: !input channel
+  tag: "{{ this.entity_id | default('battery_monitor') }}"
+  known: "{{ states(memory).split() if has_value(memory) else [] }}"
+  # Per battery: c = code for the memory, t = text, s = open or keep.
+  # keep: reported before and neither fixed nor worth a line right now.
+  batteries: >-
+    {% set ns = namespace(out=[], skip=[], low_devices=[]) %}
+    {% for l in ([exclude_label] if exclude_label is string else exclude_label) %}
+      {% set ns.skip = ns.skip + label_entities(l) %}
+      {% for d in label_devices(l) %}
+        {% set ns.skip = ns.skip + device_entities(d) %}
+      {% endfor %}
+    {% endfor %}
+    {% set found = (states.sensor
+                    | selectattr('attributes.device_class', 'defined')
+                    | selectattr('attributes.device_class', 'eq', 'battery')
+                    | selectattr('attributes.unit_of_measurement', 'defined')
+                    | selectattr('attributes.unit_of_measurement', 'eq', '%') | list)
+                   + (states.binary_sensor
+                      | selectattr('attributes.device_class', 'defined')
+                      | selectattr('attributes.device_class', 'eq', 'battery') | list) %}
+    {% for b in found if b.entity_id not in ns.skip %}
+      {% set code = (b.entity_id | md5)[:6] %}
+      {% set device = device_id(b.entity_id) %}
+      {% set binary = b.domain == 'binary_sensor' %}
+      {% set level = b.state | float(-1) %}
+      {% set text = '' %}
+      {% if b.state in ['unavailable', 'unknown'] %}
+        {% if (now() - b.last_changed).total_seconds() >= offline_hours * 3600 - 1 %}
+          {% set text = b.name ~ ': keine Daten' %}
+        {% endif %}
+      {% elif binary and b.state == 'on' %}
+        {% set text = b.name ~ ': schwach' %}
+      {% elif not binary and 0 <= level <= threshold %}
+        {% set text = b.name ~ ': ' ~ level | round(0) | int ~ ' %' %}
+      {% endif %}
+      {% if text and binary and device and device in ns.low_devices %}
+        {# The level of the same device is already in the list #}
+      {% elif text %}
+        {% set ns.out = ns.out + [{'c': code, 't': text, 's': 'open'}] %}
+        {% set ns.low_devices = ns.low_devices + ([device] if device else []) %}
+      {% elif code in known and (b.state in ['unavailable', 'unknown']
+                                 or (not binary and 0 <= level <= threshold + 5)) %}
+        {% set ns.out = ns.out + [{'c': code, 't': '', 's': 'keep'}] %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.out }}
+  open: "{{ batteries | selectattr('s', 'eq', 'open') | list }}"
+  new: "{{ open | rejectattr('c', 'in', known) | map(attribute='t') | sort | list }}"
+  old: "{{ open | selectattr('c', 'in', known) | map(attribute='t') | sort | list }}"
+  remind: >-
+    {{ trigger.id | default('') != 'check'
+       or now().isoweekday() == reminder_day | int(0) }}
+
+actions:
+  - choose:
+      - alias: Something new, or time for the reminder
+        conditions:
+          - condition: template
+            value_template: "{{ new | count > 0 or (remind and open | count > 0) }}"
+        sequence:
+          - repeat:
+              for_each: "{{ notify_services }}"
+              sequence:
+                - action: "{{ repeat.item }}"
+                  data:
+                    title: >-
+                      {{ 'Batterie prüfen' if open | count == 1
+                         else open | count ~ ' Batterien prüfen' }}
+                    message: >-
+                      {{ ((['Neu:'] if new and old else []) + new
+                          + (['Noch offen:'] if new and old else []) + old) | join('\n') }}
+                    data:
+                      tag: "{{ tag }}"
+                      channel: "{{ channel }}"
+                  continue_on_error: true
+      - alias: Everything fixed
+        conditions:
+          - condition: template
+            value_template: "{{ batteries | count == 0 and known | count > 0 }}"
+        sequence:
+          - repeat:
+              for_each: "{{ notify_services }}"
+              sequence:
+                - action: "{{ repeat.item }}"
+                  data:
+                    message: clear_notification
+                    data:
+                      tag: "{{ tag }}"
+                  continue_on_error: true
+  - action: input_text.set_value
+    target:
+      entity_id: !input memory
+    data:
+      # Cut to what fits, 7 characters each
+      value: >-
+        {% set fits = ((state_attr(memory, 'max') | int(100)) + 1) // 7 %}
+        {{ (batteries | map(attribute='c') | list)[:fits] | join(' ') }}
