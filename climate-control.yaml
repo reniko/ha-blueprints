@@ -1,5 +1,5 @@
 blueprint:
-  name: Climate Control (Climate + Heater + Vent) with PV/Forecast, Logging & Push (v 2.5.2)
+  name: Climate control (v2.5.2)
   description: >
     Controls a climate entity and/or an external heater (switch/plug) based on
     inside/outside temperatures, prioritizes PV energy usage, optionally uses

@@ -1,5 +1,5 @@
 blueprint:
-  name: Maintenance reminder
+  name: Maintenance reminder (v1.0.0)
   description: >
     Reminds about a recurring maintenance task (e.g. replacing a filter).
     The next due date lives in an input_datetime, so it can be postponed by

@@ -1,5 +1,5 @@
 blueprint:
-  name: Garbage reminder (daysTo)
+  name: Garbage reminder (v1.0.0)
   domain: automation
   input:
     reminder_time:

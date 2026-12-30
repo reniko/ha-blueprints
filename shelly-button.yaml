@@ -1,5 +1,5 @@
 blueprint:
-  name: Shelly Button
+  name: Shelly button (v1.0.0)
   description: "Blueprint for Shelly Button with multiple press types"
   domain: automation
   input:

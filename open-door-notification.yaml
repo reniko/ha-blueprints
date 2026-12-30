@@ -1,5 +1,5 @@
 blueprint:
-  name: Persistent Door Lock Alert (v2.3.3)
+  name: Open door notification (v2.3.3)
   description: >
     • Alerts when door is open, unlocked, or both, starting at the configured
       start‑time; clears (and optionally confirms) at end‑time or when door is safe  
