@@ -1,0 +1,86 @@
+blueprint:
+  name: Wall switch (v1.0.0)
+  description: >
+    Switches one light, light group, switch, fan or helper with a wall switch
+    that stays in its position (e.g. the input of a detached Shelly). Either
+    the target follows the position of the switch, or every flip toggles the
+    target, which suits targets that are also switched elsewhere (dashboard,
+    voice, other automations). Only real flips count: when the switch comes
+    back from unavailable, nothing is switched.
+  domain: automation
+  source_url: https://github.com/reniko/ha-blueprints/blob/main/wall-switch.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    wall_switch:
+      name: Wall switch
+      description: >-
+        Entity that shows the position of the switch (on/off). Not suitable
+        for push buttons.
+      selector:
+        entity:
+          filter:
+            - domain:
+                - binary_sensor
+                - input_boolean
+                - switch
+    target_entity:
+      name: Target
+      description: Entity to switch. For several lights, use a light group.
+      selector:
+        entity:
+          filter:
+            - domain:
+                - light
+                - switch
+                - fan
+                - input_boolean
+    behavior:
+      name: Behavior
+      description: >-
+        Follow: switch on = target on, switch off = target off. Toggle: every
+        flip turns the target off if it is on, and on if it is off. A group
+        with at least one member on usually counts as on.
+      default: follow
+      selector:
+        select:
+          options:
+            - label: Follow the switch position
+              value: follow
+            - label: Toggle on every flip
+              value: toggle
+
+# A flip during a running call must not get lost
+mode: queued
+
+variables:
+  wall_switch: !input wall_switch
+  target_entity: !input target_entity
+  behavior: !input behavior
+
+triggers:
+  # from and to leave out the way to and from unavailable/unknown
+  - trigger: state
+    entity_id: !input wall_switch
+    from:
+      - "on"
+      - "off"
+    to:
+      - "on"
+      - "off"
+
+actions:
+  - if:
+      - alias: Should the target be on?
+        condition: template
+        value_template: >-
+          {{ is_state(target_entity, 'off') if behavior == 'toggle'
+             else is_state(wall_switch, 'on') }}
+    then:
+      - action: homeassistant.turn_on
+        target:
+          entity_id: !input target_entity
+    else:
+      - action: homeassistant.turn_off
+        target:
+          entity_id: !input target_entity
