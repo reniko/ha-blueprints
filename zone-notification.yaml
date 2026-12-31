@@ -1,5 +1,5 @@
 blueprint:
-  name: Zone notification (v1.0.0)
+  name: Zone notification (v1.1.0)
   description: >
     Notifies when a person arrives at a place, leaves it, or goes from one place
     straight to another (one notification).
@@ -17,7 +17,7 @@ blueprint:
     Helpers) with a maximum length of 255. That is enough for 25 persons.
 
 
-    The texts of the notifications are German.
+    The texts of the notifications are German, but can be changed.
   domain: automation
   source_url: https://github.com/reniko/ha-blueprints/blob/main/zone-notification.yaml
   homeassistant:
@@ -46,12 +46,24 @@ blueprint:
         entity:
           filter:
             - domain: input_text
-    duration:
-      name: Waiting time
+    arrive_duration:
+      name: Waiting time when arriving
       description: >-
-        A person has to stay this long before it is reported. Longer ignores
-        larger jumps of the position, shorter notifies sooner. Useful: 1 to 5
-        minutes.
+        A person has to be at a place this long before it is reported, also
+        after going there straight from another place. 0 reports at once.
+        Raise it if just passing by is reported. Useful: 0 to 2 minutes.
+      default:
+        hours: 0
+        minutes: 0
+        seconds: 0
+      selector:
+        duration: {}
+    duration:
+      name: Waiting time when leaving
+      description: >-
+        A person has to be away this long before it is reported. If the person
+        is back sooner, nothing is reported. Longer ignores larger jumps of the
+        position. Useful: 1 to 5 minutes.
       default:
         hours: 0
         minutes: 2
@@ -80,11 +92,45 @@ blueprint:
       default: Zones
       selector:
         text: {}
+    texts:
+      name: Texts
+      description: >-
+        `{{ person }}` is the name of the person, `{{ zone }}` the place that is
+        reported.
+      collapsed: true
+      input:
+        title:
+          name: Title
+          default: "{{ person }}"
+          selector:
+            text: {}
+        text_arrive:
+          name: Arriving
+          default: "Betritt {{ zone }}"
+          selector:
+            text: {}
+        text_leave:
+          name: Leaving
+          default: "Verlässt {{ zone }}"
+          selector:
+            text: {}
+        text_change:
+          name: Straight to another place
+          description: "`{{ from_zone }}` is the place the person came from."
+          default: "{{ from_zone }} → {{ zone }}"
+          selector:
+            text: {}
 
 mode: queued
 max: 25
 
 triggers:
+  # Every run looks at all persons and applies the waiting time that fits
+  - trigger: state
+    entity_id: !input persons
+    to:
+    for: !input arrive_duration
+    id: move
   - trigger: state
     entity_id: !input persons
     to:
@@ -97,6 +143,10 @@ triggers:
     event_type: automation_reloaded
     id: reload
 
+variables:
+  arrive_duration: !input arrive_duration
+  duration: !input duration
+
 actions:
   - alias: Let the positions settle first
     if:
@@ -105,18 +155,21 @@ actions:
           - start
           - reload
     then:
-      - delay: !input duration
+      - delay:
+          seconds: >-
+            {{ [timedelta(**arrive_duration), timedelta(**duration)]
+               | map(attribute='seconds') | max }}
   - variables:
       persons: !input persons
       zones: !input zones
       memory: !input memory
-      duration: !input duration
       replace: !input replace
       notify_services: !input notify_services
       channel: !input channel
       silent: "{{ trigger.id | default('') == 'start' }}"
       # Per person: p = code of the person, z = code of the place for the memory,
-      # text = what to report, if anything. Code 0000 = away.
+      # kind = what to report, if anything, with zone and from_zone.
+      # Code 0000 = away.
       people: >-
         {% set known = states(memory).split() %}
         {% set ns = namespace(places=[], out=[]) %}
@@ -128,23 +181,20 @@ actions:
           {% set s = states[e] %}
           {% set p = (e | md5)[:4] %}
           {% set old = (known | select('match', p ~ ':') | first | default(''))[5:] %}
-          {% set settled = s.state not in ['unavailable', 'unknown']
-             and now() - s.last_changed >= timedelta(**duration) - timedelta(seconds=1) %}
           {% set to = ns.places | selectattr('state', 'eq', s.state) | first | default({}) %}
+          {% set wait = timedelta(**(arrive_duration if to else duration)) %}
+          {% set settled = s.state not in ['unavailable', 'unknown']
+             and now() - s.last_changed >= wait - timedelta(seconds=1) %}
           {% set new = to.get('c', '0000') if settled else old %}
           {% set from = ns.places | selectattr('c', 'eq', old) | first | default({}) %}
-          {% set text = '' %}
-          {% if old and new != old and not silent %}
-            {% if from and to %}
-              {% set text = from.name ~ ' → ' ~ to.name %}
-            {% elif to %}
-              {% set text = 'Betritt ' ~ to.name %}
-            {% elif from %}
-              {% set text = 'Verlässt ' ~ from.name %}
-            {% endif %}
-          {% endif %}
+          {% set kind = '' if not old or new == old or silent
+             else 'change' if from and to
+             else 'arrive' if to
+             else 'leave' if from
+             else '' %}
           {% if new %}
-            {% set ns.out = ns.out + [{'p': p, 'z': new, 'name': s.name, 'text': text}] %}
+            {% set ns.out = ns.out + [{'p': p, 'z': new, 'name': s.name, 'kind': kind,
+               'zone': (to or from).get('name', ''), 'from': from.get('name', '')}] %}
           {% endif %}
         {% endfor %}
         {{ ns.out }}
@@ -160,18 +210,27 @@ actions:
         {% for x in people %}{% set ns.out = ns.out + [x.p ~ ':' ~ x.z] %}{% endfor %}
         {{ ns.out | join(' ') }}
   - repeat:
-      for_each: "{{ people | selectattr('text') | list }}"
+      for_each: "{{ people | selectattr('kind') | list }}"
       sequence:
         - variables:
-            person: "{{ repeat.item }}"
+            who: "{{ repeat.item }}"
+            person: "{{ who.name }}"
+            zone: "{{ who.zone }}"
+            from_zone: "{{ who.from }}"
+        - variables:
+            title: !input title
+            texts:
+              arrive: !input text_arrive
+              leave: !input text_leave
+              change: !input text_change
         - repeat:
             for_each: "{{ notify_services }}"
             sequence:
               - action: "{{ repeat.item }}"
                 data:
-                  title: "{{ person.name }}"
-                  message: "{{ person.text }}"
+                  title: "{{ title }}"
+                  message: "{{ texts[who.kind] }}"
                   data: >-
                     {{ dict({'channel': channel, 'group': channel, 'ttl': 0, 'priority': 'high'},
-                            **({'tag': 'zone_' ~ person.p} if replace else {})) }}
+                            **({'tag': 'zone_' ~ who.p} if replace else {})) }}
                 continue_on_error: true
