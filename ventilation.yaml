@@ -11,7 +11,7 @@
 # - Debug‑Log via logbook.log
 # -----------------------------------------------------------------
 blueprint:
-  name: Ventilation (v0.8.7)
+  name: Ventilation (v1.0.0)
   description: >
     Recommends opening / closing windows for passive cooling per room,
     using temperature & dew‑point deltas with hysteresis, forecast‑based
