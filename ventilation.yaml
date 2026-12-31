@@ -1,4 +1,4 @@
-# Ventilation (v0.8.7)
+# Ventilation (v1.0.0)
 # -----------------------------------------------------------------
 # Calculates whether window ventilation is recommended for a single room.
 # - Core checks: ΔT (with open/close hysteresis) & ΔTaupunkt
