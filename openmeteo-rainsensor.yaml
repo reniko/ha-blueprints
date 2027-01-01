@@ -1,168 +1,156 @@
 blueprint:
-  name: Open-Meteo rain sensor (v1.0.0)
-  description: Assign text to input_text based on a openweather rest sensor
+  name: Open-Meteo rain sensor (v1.1.0)
+  description: >
+    Writes the rain and snow of the next hours into a text helper, one line for
+    each period, for example "Regen (1.2 mm) von 14:15 bis 15:30". Without rain
+    or snow the text is empty.
+
+
+    While there is no weather data the last text stays for an hour, then the
+    text becomes empty.
+
+
+    **Needed:** a REST sensor for the Open-Meteo forecast with the attribute
+    `minutely_15`, which has the lists `time`, `precipitation`, `rain` and
+    `snowfall`, in the time zone of Home Assistant.
   domain: automation
+  source_url: https://github.com/reniko/ha-blueprints/blob/main/openmeteo-rainsensor.yaml
+  homeassistant:
+    min_version: "2024.10.0"
   input:
     text_input:
-      name: Text Input
-      description: The input_text entity to assign text to
+      name: Text helper
+      description: Maximum length 255, longer texts are cut off.
       selector:
         entity:
-          domain: input_text
+          filter:
+            - domain: input_text
     sensor_input:
-      name: Sensor Input
-      description: The sensor entity to get values from
+      name: Weather data
+      description: REST sensor with the attribute minutely_15.
       selector:
         entity:
-          domain: sensor
-          integration: rest
+          filter:
+            - integration: rest
+              domain: sensor
     time_window:
-      name: Time Window
-      description: The time window (in hours) to track precipitation (default is 3 hours)
+      name: Look ahead
       default: 3
       selector:
         number:
           min: 1
           max: 24
-          step: 1
           unit_of_measurement: hours
 
-mode: single
+    texts:
+      name: Texts
+      collapsed: true
+      input:
+        text_rain:
+          name: Rain
+          description: "Placeholder: {amount}"
+          default: "Regen ({amount} mm)"
+          selector:
+            text: {}
+        text_snow:
+          name: Snow
+          description: "Placeholder: {amount}"
+          default: "Schnee ({amount} cm)"
+          selector:
+            text: {}
+        text_precipitation:
+          name: Precipitation of another kind
+          description: "Placeholder: {amount}"
+          default: "Niederschlag ({amount} mm)"
+          selector:
+            text: {}
+        text_and:
+          name: Word between rain and snow
+          default: "und"
+          selector:
+            text: {}
+        text_from_until:
+          name: Time, if start and end are known
+          description: "Placeholders: {start}, {end}"
+          default: "von {start} bis {end}"
+          selector:
+            text: {}
+        text_until:
+          name: Time, if it has started
+          description: "Placeholder: {end}"
+          default: "bis {end}"
+          selector:
+            text: {}
+        text_from:
+          name: Time, if the end is later than the look ahead
+          description: "Placeholder: {start}"
+          default: "ab {start}"
+          selector:
+            text: {}
 
-trigger:
-  - platform: state
-    entity_id: !input sensor_input
+# A run that waits for data writes the text itself as soon as they are back
+mode: single
+max_exceeded: silent
 
 variables:
   sensor_entity: !input sensor_input
+  text_entity: !input text_input
   time_window: !input time_window
+  text_rain: !input text_rain
+  text_snow: !input text_snow
+  text_precipitation: !input text_precipitation
+  text_and: !input text_and
+  text_from_until: !input text_from_until
+  text_until: !input text_until
+  text_from: !input text_from
 
-action:
-  - service: input_text.set_value
+triggers:
+  - trigger: state
+    entity_id: !input sensor_input
+  - trigger: homeassistant
+    event: start
+  - trigger: event
+    event_type: automation_reloaded
+
+conditions: []
+
+actions:
+  - alias: Keep the last text for an hour if there are no data
+    wait_template: "{{ state_attr(sensor_entity, 'minutely_15') is mapping }}"
+    timeout:
+      hours: 1
+
+  - action: input_text.set_value
     target:
       entity_id: !input text_input
     data:
-      value: >
-        {% set forecast = state_attr(sensor_entity, 'minutely_15') %}
-        {% if forecast %}
-          {% set cutoff= now() + timedelta(hours=time_window) %}
-          {% set time = forecast['time'] %}
-          {% set precipitation = forecast['precipitation'] %}
-          {% set rain = forecast['rain'] %}
-          {% set snowfall = forecast['snowfall'] %}
-          {% set sunshine_duration = forecast['sunshine_duration'] %}
-          {% set weather_code = forecast['weather_code'] %}
-          {% set length = time | length %}
-          {% set my_list = namespace(value=[]) %}
-          
-          {% for i in range(length) %}
-            {% set timestamp = (as_datetime(time[i]) | as_local).isoformat() %}
-            {% set temp = {
-              'precipitation': precipitation[i], 
-              'rain': rain[i], 
-              'snowfall': snowfall[i], 
-              'sunshine_duration': sunshine_duration[i], 
-              'weather_code': weather_code[i]
-            } %}
-            {% set my_list.value = my_list.value + [(timestamp, temp)] %}
-          {%- endfor %}
-          
-          {% set my_dict = dict(my_list.value) %}
-          {% set forecast = my_dict %}
-          
-          {% set now = as_datetime(now()) %}
-          
-          {# Initialize variables for tracking rain/snow periods #}
-          {% set periods = namespace(final=[], current={}, total_rain=0, total_snow=0, total_precipitation=0, text="") %}
-          
-          {# Iterate through the forecast items #}
-          {% for timestamp, details in forecast.items() %}
-            {% set forecast_time = as_datetime(timestamp) %}
-            {% if now <= forecast_time + timedelta(minutes=15) <= cutoff %}
-              {% set rain = details.rain or 0 %}
-              {% set snow = details.snowfall or 0 %}
-              {% set precipitation = details.precipitation or 0 %}
-
-              {% if precipitation > 0 or snow > 0 or rain > 0 %}
-                {% set periods.total_rain = (periods.total_rain + rain|float)|round(1) %}
-                {% set periods.total_snow = (periods.total_snow + snow|float)|round(1) %}
-                {% set periods.total_precipitation = (periods.total_precipitation + precipitation|float)|round(1) %}
-                {% if periods.current | length == 0 %}
-                  {% set periods.current = {
-                    "start": timestamp, 
-                    "rain": rain|float|round(1),
-                    "snow": snow|float|round(1),
-                    "precipitation": precipitation|float|round(1),
-                    "end": none
-                  } %}
-                {% else %}
-                  {% set periods.current = {
-                    "start": periods.current['start'],
-                    "rain": (periods.current['rain']|float + rain|float)|round(1),
-                    "snow": (periods.current['snow']|float + snow|float)|round(1),
-                    "precipitation": (periods.current['precipitation']|float + precipitation|float)|round(1),
-                    "end": none
-                  } %}
-                {% endif %}
-              {% else %}
-                {% if periods.current | length > 0 %}
-                  {% set periods.current = {
-                    "start": periods.current['start'],
-                    "rain": periods.current['rain'],
-                    "snow": periods.current['snow'],
-                    "precipitation": periods.current['precipitation'],
-                    "end": timestamp
-                  } %}
-                  {% set periods.final = periods.final + [periods.current] %}
-                  {% set periods.current = {} %}
-                {% endif %}
-              {% endif %}
+      value: >-
+        {% set data = state_attr(sensor_entity, 'minutely_15') or {'time': []} %}
+        {% set start = now() - timedelta(minutes=15) %}
+        {% set end = start + timedelta(hours=time_window) %}
+        {% set ns = namespace(lines=[], period=none) %}
+        {# One more round at the end closes a period that is still open #}
+        {% for i in range(data.time | count + 1) %}
+          {% set time = data.time[i] | as_datetime | as_local if i < data.time | count else none %}
+          {% if time is none or start <= time <= end %}
+            {% set rain = data.rain[i] or 0 if time is not none else 0 %}
+            {% set snow = data.snowfall[i] or 0 if time is not none else 0 %}
+            {% set all = data.precipitation[i] or 0 if time is not none else 0 %}
+            {% if [rain, snow, all] | max > 0 %}
+              {% set p = ns.period or {'start': time, 'rain': 0, 'snow': 0, 'all': 0} %}
+              {% set ns.period = {'start': p.start, 'rain': p.rain + rain,
+                                  'snow': p.snow + snow, 'all': p.all + all} %}
+            {% elif ns.period %}
+              {% set p = ns.period %}
+              {% set kinds = [] if p.rain == 0 else [text_rain | replace('{amount}', p.rain | float | round(1))] %}
+              {% set kinds = kinds if p.snow == 0 else kinds + [text_snow | replace('{amount}', p.snow | float | round(1))] %}
+              {% set kinds = kinds or [text_precipitation | replace('{amount}', p.all | float | round(1))] %}
+              {% set when = text_from if time is none else text_until if p.start < now() else text_from_until %}
+              {% set ns.lines = ns.lines + [kinds | join(' ' ~ text_and ~ ' ') ~ ' ' ~ when
+                   | replace('{start}', p.start.strftime('%H:%M'))
+                   | replace('{end}', time.strftime('%H:%M') if time is not none else '')] %}
+              {% set ns.period = none %}
             {% endif %}
-          {% endfor %}
-          
-          {# Finalize the last active period, if any #}
-          {% if periods.current | length > 0 %}
-            {% set periods.current = {
-              "start": periods.current['start'],
-              "rain": periods.current['rain'],
-              "snow": periods.current['snow'],
-              "precipitation": periods.current['precipitation'],
-              "end": none
-            } %}
-            {% set periods.final = periods.final + [periods.current] %}
-            {% set periods.current = {} %}
           {% endif %}
-          
-          {# Generate the output #}
-          {% set periods.text = "" %}
-          {% if periods.final | length > 0 %}
-            {% for period in periods.final %}
-              {% if periods.text|length > 0 %}
-                {% set periods.text = periods.text + "\n" %}
-              {% endif %}
-              {% if periods.total_rain > 0 and periods.total_snow > 0 %}
-                {% set periods.text = periods.text + "Regen (" + period.rain|string + " mm) und Schnee (" + period.snow|string + " cm)" %}
-              {% elif periods.total_rain > 0 %}
-                {% set periods.text = periods.text + "Regen (" + period.rain|string + " mm)" %}
-              {% elif periods.total_snow > 0 %}
-                {% set periods.text = periods.text + "Schnee (" + period.snow|string + " cm)" %}
-              {% else %}
-                {% set periods.text = periods.text + "Niederschlag (" + period.precipitation|string + " mm)" %}
-              {% endif %}
-              {% if period.end is none or as_datetime(period.end).strftime("%H:%M") is none %}
-                {% set periods.text = periods.text + " ab " + as_datetime(period.start).strftime("%H:%M") %}
-              {% elif as_datetime(period.start) < now %}
-                {% set periods.text = periods.text + " bis " + as_datetime(period.end).strftime("%H:%M") %}
-              {% else %}
-                {% set periods.text = periods.text + " von " + as_datetime(period.start).strftime("%H:%M") + " bis " + as_datetime(period.end).strftime("%H:%M") %}
-              {% endif %}
-            {% endfor %}
-          {% else %}
-            {% set periods.text = "Kein Niederschlag in den nächsten " + time_window|string + " Stunden" %}
-            {% set periods.text = "" %}
-          {% endif %}
-          
-          {{ periods.text }}
-        {% else %}
-          Keine Wetterdaten verfügbar
-        {% endif %}
+        {% endfor %}
+        {{ (ns.lines | join('\n'))[:state_attr(text_entity, 'max') | int(255)] }}
