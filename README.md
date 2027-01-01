@@ -1,91 +1,27 @@
-Strategy for climate control:
+# Home Assistant blueprints
 
+What a blueprint does and what it needs is in its description. The tests run
+them in a simulated Home Assistant: `pip install -r tests/requirements.txt`,
+then `python -m pytest`.
 
+## Climate control: what happens when
 
-	Cond 0: inside <= heating (10) 
-	|	-> heating needed
-	|	|
-	|	Cond 0 - Sub 0: outside >= preemtive heating (18)
-	|	|	-> fan
-	|	Cond 0 - Default:
-	|		-> heat
-	|
-	Cond 1: inside >= cooling (30) 
-	|	-> cooling needed
-	|	|
-	|	Cond 1 - Sub 0: outside <= preemtive cooling (28)
-	|	|	-> fan
-	|	Cond 1 - Default:
-	|		-> cool
-	|
-	Cond 2: inside > heating (10) 
-	|	inside < cooling (30) 
-	|	-> preemtive?		
-	|	|
-	|	Cond 2 - Sub 0: inside < preemtive heating (18) 
-	|	|	-> heating?
-	|	|	|
-	|	|	Cond 2 - Sub 0 - Sub 0: outside > preemtive heat (18)
-	|	|	|	  		outside > inside + ventilation difference (2)
-	|	|	|	-> fan
-	|	|	|
-	|	|	Cond 2 - Sub 0 - Sub 1: surplus >= minimum surplus heating (500)
-	|	|	|	  		surplus remaining > (minimum surplus heating (500) * change frequency (15)) / 60
-	|	|	|	-> heat 
-	|	|	|
-	|	|	Cond 2 - Sub 0 - Sub 2: outside > inside + ventilation difference (2)
-	|	|	|	-> fan
-	|	|	|
-	|	|	Cond 2 - Sub 0 - Default:
-	|	|		-> off
-	|	Cond 2 - Sub 1: inside > preemtive cooling (28) 
-	|	|	-> cooling?
-	|	|	|
-	|	|	Cond 2 - Sub 1 - Sub 0: outside < preemtive cool (28)
-	|	|	|	  		outside < inside - ventilation difference (2)
-	|	|	|	-> fan
-	|	|	|
-	|	|	Cond 2 - Sub 1 - Sub 1: surplus >= minimum surplus cooling (500)
-	|	|	|	  		surplus remaining > (minimum surplus cooling (500) * change frequency (15)) / 60
-	|	|	|	-> cool
-	|	|	|
-	|	|	Cond 2 - Sub 1 - Sub 2: outside < inside - ventilation difference (2)
-	|	|	|	-> fan
-	|	|	|
-	|	|	Cond 2 - Sub 1 - Default:
-	|	|		-> off
-	|	|
-	|	Cond 2 - Sub 2: inside >= preemtive heating (18)
-	|	|	   	inside <= preemtive cooling (28)
-	|	|	-> optimal range reached, but check if preemtive useful because of forecast
-	|	|	|
-	|	|	Cond 2 - Sub 2 - Sub 0: forecast max >= preemtive cooling (28)
-	|	|	|	-> cooling?
-	|	|	|	|
-	|	|	|	Cond 2 - Sub 2 - Sub 0 - Sub 0: surplus >= minimum surplus cooling (500)
-	|	|	|	|			 	surplus remaining > (minimum surplus cooling (500) * change frequency (15)) / 60
- 	|	|	|	|				inside > preemptive_cooling_stop_threshold (20)
-	|	|	|	|	-> cool
-	|	|	|	|
-	|	|	|	Cond 2 - Sub 2 - Sub 0 - Default:
-	|	|	|		-> off
-	|	|	|
-	|	|	Cond 2 - Sub 2 - Sub 1: forecase max <= preemtive heating (18)
-	|	|	|	-> heating?
-	|	|	|	|
-	|	|	|	Cond 2 - Sub 2 - Sub 1 - Sub 0: surplus >= minimum surplus heating (500)
-	|	|	|	|			 	surplus remaining > (minimum surplus heating (500) * change frequency (15)) / 60
- 	|	|	|	|				inside < preemptive_heating_stop_threshold (26)
-	|	|	|	|	-> heat
-	|	|	|	|
-	|	|	|	Cond 2 - Sub 2 - Sub - Default:
-	|	|	|		-> off
-	|	|	|
-	|	|	Cond 2 - Sub 2 - Default:
-	|	|		-> off
-	|	|
-	|	Cond 2 - Default:
-	|		-> off
-	|
-	Default:
-		-> off
+The numbers are the defaults. The first line that fits counts.
+
+| Inside | Outside | PV energy to spare | Mode |
+|---|---|---|---|
+| unknown | | | off |
+| up to 10 °C | from 18 °C | | ventilate |
+| up to 10 °C | | | heat |
+| from 30 °C | up to 28 °C | | ventilate |
+| from 30 °C | | | cool |
+| below 18 °C | more than 2 K warmer than inside | | ventilate |
+| below 18 °C | | yes | heat |
+| above 28 °C | more than 2 K cooler than inside | | ventilate |
+| above 28 °C | | yes | cool |
+| 18 to 28 °C, above 20 °C, and the forecast is 28 °C or more | | yes | cool |
+| 18 to 28 °C, below 26 °C, and the forecast is 18 °C or less | | yes | heat |
+| anything else | | | off |
+
+If a device cannot do what is needed, cooling becomes ventilation, and
+everything else becomes off.
