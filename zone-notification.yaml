@@ -1,5 +1,5 @@
 blueprint:
-  name: Zone notification (v1.1.0)
+  name: Zone notification (v1.1.1)
   description: >
     Notifies when a person arrives at a place, leaves it, or goes from one place
     straight to another (one notification).
@@ -23,75 +23,88 @@ blueprint:
   homeassistant:
     min_version: 2025.10.0
   input:
-    persons:
-      name: Persons
-      selector:
-        entity:
-          filter:
-            - domain: person
-          multiple: true
-    zones:
-      name: Places
-      description: Zones to report. Every other zone counts as away. Empty means all zones.
-      default: []
-      selector:
-        entity:
-          filter:
-            - domain: zone
-          multiple: true
-    memory:
-      name: Memory
-      description: Text helper that only this automation uses. Maximum length 255.
-      selector:
-        entity:
-          filter:
-            - domain: input_text
-    arrive_duration:
-      name: Waiting time when arriving
-      description: >-
-        A person has to be at a place this long before it is reported, also
-        after going there straight from another place. 0 reports at once.
-        Raise it if just passing by is reported. Useful: 0 to 2 minutes.
-      default:
-        hours: 0
-        minutes: 0
-        seconds: 0
-      selector:
-        duration: {}
-    duration:
-      name: Waiting time when leaving
-      description: >-
-        A person has to be away this long before it is reported. If the person
-        is back sooner, nothing is reported. Longer ignores larger jumps of the
-        position. Useful: 1 to 5 minutes.
-      default:
-        hours: 0
-        minutes: 2
-        seconds: 0
-      selector:
-        duration: {}
-    replace:
-      name: Only the latest per person
-      description: >-
-        On: a notification replaces the last one about the same person. Off: all
-        notifications stay.
-      default: true
-      selector:
-        boolean: {}
-    notify_services:
-      name: Notify services
-      description: >-
-        Full service names, e.g. notify.mobile_app_pixel or a notify group of
-        those.
-      selector:
-        text:
-          multiple: true
-    channel:
-      name: Channel
-      description: Android notification channel.
-      default: Zones
-      selector:
-        text: {}
+    who_where:
+      name: Persons and places
+      input:
+        persons:
+          name: Persons
+          selector:
+            entity:
+              filter:
+                - domain: person
+              multiple: true
+        zones:
+          name: Places
+          description: Zones to report. Every other zone counts as away. Empty means all zones.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: zone
+              multiple: true
+        memory:
+          name: Memory
+          description: Text helper that only this automation uses. Maximum length 255.
+          selector:
+            entity:
+              filter:
+                - domain: input_text
+
+    notifications:
+      name: Notifications
+      input:
+        notify_services:
+          name: Notify services
+          description: >-
+            Full service names, e.g. notify.mobile_app_pixel or a notify group of
+            those.
+          selector:
+            text:
+              multiple: true
+        replace:
+          name: Only the latest per person
+          description: >-
+            On: a notification replaces the last one about the same person. Off: all
+            notifications stay.
+          default: true
+          selector:
+            boolean: {}
+        channel:
+          name: Channel
+          description: Android notification channel.
+          default: Zones
+          selector:
+            text: {}
+
+    waiting:
+      name: Waiting times
+      collapsed: true
+      input:
+        arrive_duration:
+          name: Waiting time when arriving
+          description: >-
+            A person has to be at a place this long before it is reported, also
+            after going there straight from another place. 0 reports at once.
+            Raise it if just passing by is reported. Useful: 0 to 2 minutes.
+          default:
+            hours: 0
+            minutes: 0
+            seconds: 0
+          selector:
+            duration: {}
+        duration:
+          name: Waiting time when leaving
+          description: >-
+            A person has to be away this long before it is reported. If the person
+            is back sooner, nothing is reported. Longer ignores larger jumps of the
+            position. Useful: 1 to 5 minutes.
+          default:
+            hours: 0
+            minutes: 2
+            seconds: 0
+          selector:
+            duration: {}
+
     texts:
       name: Texts
       description: >-

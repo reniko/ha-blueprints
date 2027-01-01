@@ -1,5 +1,5 @@
 blueprint:
-  name: Ventilation (v1.1.0)
+  name: Ventilation (v1.1.1)
   description: >
     Tells whether it is worth opening the windows of a room to cool it. A
     helper shows the result, a notification is optional.
@@ -25,172 +25,199 @@ blueprint:
   homeassistant:
     min_version: "2024.10.0"
   input:
-    room_slug:
-      name: Name of the room
-      selector:
-        text:
-    temp_in:
-      name: Temperature inside
-      selector:
-        entity:
-          filter:
-            - domain: sensor
-              device_class: temperature
-    temp_out:
-      name: Temperature outside
-      selector:
-        entity:
-          filter:
-            - domain: sensor
-              device_class: temperature
-    dew_in:
-      name: Dew point inside
-      selector:
-        entity:
-          filter:
-            - domain: sensor
-              device_class: temperature
-    dew_out:
-      name: Dew point outside
-      selector:
-        entity:
-          filter:
-            - domain: sensor
-              device_class: temperature
-    enthalpy_in:
-      name: Enthalpy inside
-      description: Optional, only together with the one outside.
-      default: ""
-      selector:
-        entity:
-          filter:
-            - domain: sensor
-    enthalpy_out:
-      name: Enthalpy outside
-      default: ""
-      selector:
-        entity:
-          filter:
-            - domain: sensor
-    window_sensors:
-      name: Window contacts
-      description: >-
-        Optional. Only for the notifications: none to open a window if one is
-        open already, and none to close if all are closed. Leave it empty
-        unless every window of the room has a contact.
-      default: []
-      selector:
-        entity:
-          filter:
-            - domain: binary_sensor
-          multiple: true
+    room:
+      name: Room
+      input:
+        room_slug:
+          name: Name of the room
+          selector:
+            text:
+        temp_in:
+          name: Temperature inside
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: temperature
+        dew_in:
+          name: Dew point inside
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: temperature
+        temp_out:
+          name: Temperature outside
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: temperature
+        dew_out:
+          name: Dew point outside
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: temperature
+        heating_active:
+          name: Heating is on
+          selector:
+            entity:
+              filter:
+                - domain: input_boolean
+        recommendation_boolean:
+          name: Helper for the result
+          description: On means ventilate.
+          selector:
+            entity:
+              filter:
+                - domain: input_boolean
 
-    min_delta_helper:
-      name: Minimum difference to open
-      description: Number helper in K.
-      selector:
-        entity:
-          filter:
-            - domain: input_number
-    hysteresis_helper:
-      name: Difference to close
-      description: Number helper in K, smaller than the one to open.
-      selector:
-        entity:
-          filter:
-            - domain: input_number
-    comfort_helper:
-      name: Comfort temperature
-      description: Number helper in °C.
-      selector:
-        entity:
-          filter:
-            - domain: input_number
-    overheat_margin_helper:
-      name: Too warm above the comfort temperature by
-      description: Number helper in K.
-      selector:
-        entity:
-          filter:
-            - domain: input_number
+    limits:
+      name: Limits
+      input:
+        min_delta_helper:
+          name: Minimum difference to open
+          description: Number helper in K.
+          selector:
+            entity:
+              filter:
+                - domain: input_number
+        hysteresis_helper:
+          name: Difference to close
+          description: Number helper in K, smaller than the one to open.
+          selector:
+            entity:
+              filter:
+                - domain: input_number
+        comfort_helper:
+          name: Comfort temperature
+          description: Number helper in °C.
+          selector:
+            entity:
+              filter:
+                - domain: input_number
+        overheat_margin_helper:
+          name: Too warm above the comfort temperature by
+          description: Number helper in K.
+          selector:
+            entity:
+              filter:
+                - domain: input_number
 
-    forecast_low:
-      name: Forecast low of the next 6 hours
-      description: Optional. Empty means no look at the forecast at all.
-      default: ""
-      selector:
-        entity:
-          filter:
-            - domain: sensor
-    forecast_high:
-      name: Forecast high of the next 12 hours
-      default: ""
-      selector:
-        entity:
-          filter:
-            - domain: sensor
-    forecast_high_tomorrow:
-      name: Forecast high of tomorrow
-      default: ""
-      selector:
-        entity:
-          filter:
-            - domain: sensor
+    enthalpy:
+      name: Enthalpy (optional)
+      collapsed: true
+      input:
+        enthalpy_in:
+          name: Enthalpy inside
+          description: Optional, only together with the one outside.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+        enthalpy_out:
+          name: Enthalpy outside
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: sensor
 
-    heating_active:
-      name: Heating is on
-      selector:
-        entity:
-          filter:
-            - domain: input_boolean
-    recommendation_boolean:
-      name: Helper for the result
-      description: On means ventilate.
-      selector:
-        entity:
-          filter:
-            - domain: input_boolean
+    forecast:
+      name: Forecast (optional)
+      collapsed: true
+      input:
+        forecast_low:
+          name: Forecast low of the next 6 hours
+          description: Optional. Empty means no look at the forecast at all.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+        forecast_high:
+          name: Forecast high of the next 12 hours
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+        forecast_high_tomorrow:
+          name: Forecast high of tomorrow
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: sensor
 
-    allow_night:
-      name: At any time of the day
-      description: If off, only between the two times below.
-      default: true
-      selector:
-        boolean:
-    time_start:
-      name: Earliest time
-      default: "06:00:00"
-      selector:
-        time:
-    time_end:
-      name: Latest time
-      default: "22:00:00"
-      selector:
-        time:
+    times:
+      name: Time of the day
+      collapsed: true
+      input:
+        allow_night:
+          name: At any time of the day
+          description: If off, only between the two times below.
+          default: true
+          selector:
+            boolean:
+        time_start:
+          name: Earliest time
+          default: "06:00:00"
+          selector:
+            time:
+        time_end:
+          name: Latest time
+          default: "22:00:00"
+          selector:
+            time:
 
-    notify_group:
-      name: Notify action
-      description: Optional, for example notify.family.
-      default: ""
-      selector:
-        text:
-    message_open:
-      name: Text to open the windows
-      description: "Placeholders: {room}, {difference}"
-      default: "💨 {room}: Lüften empfohlen – ΔT {difference} K"
-      selector:
-        text:
-    message_close:
-      name: Text to close the windows
-      description: "Placeholders: {room}, {difference}"
-      default: "🪟 {room}: Fenster schließen – ΔT {difference} K"
-      selector:
-        text:
-    debug_log:
-      name: Write every check to the logbook
-      default: false
-      selector:
-        boolean:
+    notifications:
+      name: Notifications and logbook (optional)
+      collapsed: true
+      input:
+        notify_group:
+          name: Notify action
+          description: Optional, for example notify.family.
+          default: ""
+          selector:
+            text:
+        window_sensors:
+          name: Window contacts
+          description: >-
+            Optional. Only for the notifications: none to open a window if one is
+            open already, and none to close if all are closed. Leave it empty
+            unless every window of the room has a contact.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: binary_sensor
+              multiple: true
+        debug_log:
+          name: Write every check to the logbook
+          default: false
+          selector:
+            boolean:
+
+    texts:
+      name: Texts
+      collapsed: true
+      input:
+        message_open:
+          name: Text to open the windows
+          description: "Placeholders: {room}, {difference}"
+          default: "💨 {room}: Lüften empfohlen – ΔT {difference} K"
+          selector:
+            text:
+        message_close:
+          name: Text to close the windows
+          description: "Placeholders: {room}, {difference}"
+          default: "🪟 {room}: Fenster schließen – ΔT {difference} K"
+          selector:
+            text:
 
 mode: restart
 

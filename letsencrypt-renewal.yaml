@@ -1,5 +1,5 @@
 blueprint:
-  name: Let's Encrypt renewal (v1.1.0)
+  name: Let's Encrypt renewal (v1.1.1)
   description: >
     Renews a certificate with the Let's Encrypt app (formerly add-on) before
     it expires, restarts the proxy so that it uses the new one, and then checks
@@ -19,63 +19,76 @@ blueprint:
     # The actions hassio.app_*
     min_version: "2026.10.0"
   input:
-    cert_expiry_sensor:
-      name: Certificate expiry
-      description: Sensor of the integration Certificate Expiry.
-      selector:
-        entity:
-          filter:
-            - integration: cert_expiry
-              domain: sensor
-    renew_days:
-      name: Renew below
-      default: 29
-      selector:
-        number:
-          min: 1
-          max: 60
-          unit_of_measurement: days
-          mode: box
-    check_time:
-      name: Time of the check
-      default: "02:00:00"
-      selector:
-        time: {}
-    letsencrypt_addon:
-      name: Let's Encrypt app (slug)
-      default: core_letsencrypt
-      selector:
-        text: {}
-    restart_proxy:
-      name: Restart the proxy
-      default: true
-      selector:
-        boolean: {}
-    proxy_addon:
-      name: Proxy app (slug)
-      default: core_nginx_proxy
-      selector:
-        text: {}
-    wait_minutes:
-      name: Time for Let's Encrypt
-      description: The proxy is restarted and the certificate checked after this.
-      default: 5
-      selector:
-        number:
-          min: 1
-          max: 60
-          unit_of_measurement: min
-          mode: box
-    success_action:
-      name: If it was renewed
-      default: []
-      selector:
-        action: {}
-    failure_action:
-      name: If it was not renewed
-      default: []
-      selector:
-        action: {}
+    certificate:
+      name: Certificate
+      input:
+        cert_expiry_sensor:
+          name: Certificate expiry
+          description: Sensor of the integration Certificate Expiry.
+          selector:
+            entity:
+              filter:
+                - integration: cert_expiry
+                  domain: sensor
+        renew_days:
+          name: Renew below
+          default: 29
+          selector:
+            number:
+              min: 1
+              max: 60
+              unit_of_measurement: days
+              mode: box
+        check_time:
+          name: Time of the check
+          default: "02:00:00"
+          selector:
+            time: {}
+
+    actions:
+      name: Actions afterwards
+      description: For example a notification. Without them nobody learns that it failed.
+      input:
+        success_action:
+          name: If it was renewed
+          default: []
+          selector:
+            action: {}
+        failure_action:
+          name: If it was not renewed
+          default: []
+          selector:
+            action: {}
+
+    apps:
+      name: Apps
+      collapsed: true
+      input:
+        letsencrypt_addon:
+          name: Let's Encrypt app (slug)
+          default: core_letsencrypt
+          selector:
+            text: {}
+        wait_minutes:
+          name: Time for Let's Encrypt
+          description: The proxy is restarted and the certificate checked after this.
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 60
+              unit_of_measurement: min
+              mode: box
+        restart_proxy:
+          name: Restart the proxy
+          default: true
+          selector:
+            boolean: {}
+        proxy_addon:
+          name: Proxy app (slug)
+          default: core_nginx_proxy
+          selector:
+            text: {}
 
     texts:
       name: Texts for the variables

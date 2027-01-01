@@ -11,8 +11,8 @@ Blueprints of one household, written for it and its maintainer.
   after the blueprint is imported again, and then in every automation that
   uses it.
 - Every change raises the version in the name of the blueprint: `v1.0.1` for a
-  fix, `v1.1.0` for a new feature or input, `v2.0.0` if automations have to be
-  adapted.
+  fix or a new order of the inputs, `v1.1.0` for a new feature or input,
+  `v2.0.0` if automations have to be adapted.
 - A fixed bug gets a test that fails without the fix. Run
   `python -m pytest` before you push (`pip install -r tests/requirements.txt`).
 
@@ -29,6 +29,11 @@ Blueprints of one household, written for it and its maintainer.
 - **Few inputs, and each one does something.** Remove an input without effect,
   keep one that works even if nobody uses it right now. Name every input that
   was removed or renamed in the pull request.
+- **Group the inputs** if there are more than a handful: what the automation
+  needs or nearly everyone sets comes first and open, the rest after that with
+  `collapsed: true`. Texts are always a collapsed group `texts` at the end.
+  Home Assistant keeps a group open if one input in it has no default, so do
+  not mix needed and optional ones more than necessary.
 - An input with an empty default needs a template where it is used as an
   action, otherwise the whole automation is invalid.
 - Inputs, descriptions and comments are in English. Texts that people get are

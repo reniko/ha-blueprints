@@ -1,5 +1,5 @@
 blueprint:
-  name: Weather notification (v1.1.0)
+  name: Weather notification (v1.1.1)
   description: >
     Shows the text of a text helper as a notification, for example the rain of
     the next hours from "Open-Meteo rain sensor". A new text replaces the
@@ -21,22 +21,27 @@ blueprint:
       description: For example notify.mobile_app_phone.
       selector:
         text: {}
-    notification_tag:
-      name: Tag
-      default: "niederschlag"
-      selector:
-        text: {}
     notification_channel:
       name: Channel
       description: Android notification channel.
       default: "wetter"
       selector:
         text: {}
-    notification_title:
-      name: Title
-      default: "Niederschlag vorhergesagt"
+    notification_tag:
+      name: Tag
+      default: "niederschlag"
       selector:
         text: {}
+
+    texts:
+      name: Texts
+      collapsed: true
+      input:
+        notification_title:
+          name: Title
+          default: "Niederschlag vorhergesagt"
+          selector:
+            text: {}
 
 mode: queued
 max: 10

@@ -1,5 +1,5 @@
 blueprint:
-  name: Fridge monitor (v1.0.1)
+  name: Fridge monitor (v1.0.2)
   description: >
     Watches a fridge (and optionally its freezer) and keeps one phone
     notification per problem for as long as the problem lasts: a compartment
@@ -28,7 +28,6 @@ blueprint:
   input:
     sensors:
       name: Sensors
-      collapsed: false
       input:
         fridge_temperature:
           name: Fridge temperature
@@ -68,6 +67,37 @@ blueprint:
           default: {}
           selector:
             object: {}
+
+    notifications:
+      name: Notifications
+      input:
+        notify_services:
+          name: Notify services
+          description: >-
+            For the warnings. Full service names, e.g.
+            notify.mobile_app_pixel or a notify group.
+          selector:
+            text:
+              multiple: true
+        channel:
+          name: Channel
+          description: Android notification channel for the warnings.
+          default: Fridge
+          selector:
+            text: {}
+        tag_prefix:
+          name: Tag prefix
+          description: >-
+            Notification tags are this prefix plus _fridge, _freezer, _door,
+            _offline and _filter. Use a different prefix for each fridge.
+          default: fridge_monitor
+          selector:
+            text: {}
+
+    filter:
+      name: Filter (optional)
+      collapsed: true
+      input:
         filter_sensor:
           name: Filter status
           description: Sensor with the filter status. Leave empty to skip filter reminders.
@@ -85,10 +115,23 @@ blueprint:
           selector:
             text:
               multiple: true
+        filter_notify_services:
+          name: Notify services for the filter
+          description: Leave empty to use the notify services above.
+          default: []
+          selector:
+            text:
+              multiple: true
+        filter_channel:
+          name: Filter channel
+          description: Android notification channel for the filter reminder.
+          default: Fridge filter
+          selector:
+            text: {}
 
     limits:
       name: Limits and delays
-      collapsed: false
+      collapsed: true
       input:
         fridge_max:
           name: Fridge limit
@@ -141,46 +184,6 @@ blueprint:
               min: 5
               max: 1440
               unit_of_measurement: min
-
-    notifications:
-      name: Notifications
-      collapsed: false
-      input:
-        notify_services:
-          name: Notify services
-          description: >-
-            For the warnings. Full service names, e.g.
-            notify.mobile_app_pixel or a notify group.
-          selector:
-            text:
-              multiple: true
-        filter_notify_services:
-          name: Notify services for the filter
-          description: Leave empty to use the notify services above.
-          default: []
-          selector:
-            text:
-              multiple: true
-        channel:
-          name: Channel
-          description: Android notification channel for the warnings.
-          default: Fridge
-          selector:
-            text: {}
-        filter_channel:
-          name: Filter channel
-          description: Android notification channel for the filter reminder.
-          default: Fridge filter
-          selector:
-            text: {}
-        tag_prefix:
-          name: Tag prefix
-          description: >-
-            Notification tags are this prefix plus _fridge, _freezer, _door,
-            _offline and _filter. Use a different prefix for each fridge.
-          default: fridge_monitor
-          selector:
-            text: {}
 
     texts:
       name: Texts

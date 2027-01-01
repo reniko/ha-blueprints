@@ -1,5 +1,5 @@
 blueprint:
-  name: Maintenance reminder (v1.0.1)
+  name: Maintenance reminder (v1.0.2)
   description: >
     Reminds about a recurring maintenance task (e.g. replacing a filter).
     The next due date lives in an input_datetime, so it can be postponed by
@@ -14,117 +14,133 @@ blueprint:
   homeassistant:
     min_version: "2024.10.0"
   input:
-    task_name:
-      name: Task name
-      description: >-
-        Used in the notifications and as the to-do item. Must be unique on
-        the to-do list.
-      selector:
-        text: {}
-    due_date:
-      name: Due date helper
-      description: >-
-        input_datetime holding the next due date (date only; a time part is
-        ignored).
-      selector:
-        entity:
-          filter:
-            - domain: input_datetime
-    done_button:
-      name: Done button
-      description: input_button to press once the task is done.
-      selector:
-        entity:
-          filter:
-            - domain: input_button
-    todo_list:
-      name: To-do list
-      description: List that gets the item while the task is due.
-      selector:
-        entity:
-          filter:
-            - domain: todo
-    todo_description:
-      name: To-do description
-      description: Optional text for the to-do item, e.g. part numbers or steps.
-      default: ""
-      selector:
-        text:
-          multiline: true
-    interval_days:
-      name: Interval
-      description: Days from completion to the next due date.
-      default: 365
-      selector:
-        number:
-          min: 1
-          max: 3650
-          unit_of_measurement: d
-          mode: box
-    lead_days:
-      name: Advance notice
-      description: Days before the due date for the advance notice (0 = none).
-      default: 14
-      selector:
-        number:
-          min: 0
-          max: 365
-          unit_of_measurement: d
-          mode: box
-    repeat_days:
-      name: Repeat while overdue
-      description: Repeat the notification every this many days while overdue.
-      default: 7
-      selector:
-        number:
-          min: 1
-          max: 90
-          unit_of_measurement: d
-          mode: box
-    reminder_time:
-      name: Reminder time
-      default: '18:00:00'
-      selector:
-        time: {}
+    task:
+      name: Task
+      input:
+        task_name:
+          name: Task name
+          description: >-
+            Used in the notifications and as the to-do item. Must be unique on
+            the to-do list.
+          selector:
+            text: {}
+        interval_days:
+          name: Interval
+          description: Days from completion to the next due date.
+          default: 365
+          selector:
+            number:
+              min: 1
+              max: 3650
+              unit_of_measurement: d
+              mode: box
+        due_date:
+          name: Due date helper
+          description: >-
+            input_datetime holding the next due date (date only; a time part is
+            ignored).
+          selector:
+            entity:
+              filter:
+                - domain: input_datetime
+        done_button:
+          name: Done button
+          description: input_button to press once the task is done.
+          selector:
+            entity:
+              filter:
+                - domain: input_button
+        todo_list:
+          name: To-do list
+          description: List that gets the item while the task is due.
+          selector:
+            entity:
+              filter:
+                - domain: todo
+        todo_description:
+          name: To-do description
+          description: Optional text for the to-do item, e.g. part numbers or steps.
+          default: ""
+          selector:
+            text:
+              multiline: true
 
-    notify_entities:
-      name: Notify entities
-      description: Notify entities, e.g. those of the SMTP integration.
-      default: []
-      selector:
-        entity:
-          filter:
-            - domain: notify
-          multiple: true
-    notify_services:
-      name: Notify services
-      description: >-
-        Notify services without an entity, e.g. a YAML notify group.
-        Full service name including "notify.".
-      default: []
-      selector:
-        text:
-          multiple: true
+    notifications:
+      name: Notifications
+      description: At least one of the two.
+      input:
+        notify_entities:
+          name: Notify entities
+          description: Notify entities, e.g. those of the SMTP integration.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: notify
+              multiple: true
+        notify_services:
+          name: Notify services
+          description: >-
+            Notify services without an entity, e.g. a YAML notify group.
+            Full service name including "notify.".
+          default: []
+          selector:
+            text:
+              multiple: true
 
-    notification_title:
-      name: Notification title
-      default: Wartung
-    message_upcoming:
-      name: Advance notice text
-      description: 'Placeholders: {task}, {days}, {date}'
-      default: '{task} ist in {days} Tagen fällig ({date}).'
-    message_due:
-      name: Due text
-      description: 'Placeholders: {task}, {date}'
-      default: '{task} ist heute fällig.'
-    message_overdue:
-      name: Overdue text
-      description: 'Placeholders: {task}, {days}, {date}'
-      default: '{task} ist seit {days} Tagen überfällig (fällig war {date}).'
-    date_format:
-      name: Date format
-      description: strftime format for {date}, e.g. %d.%m.%Y
-      default: '%d.%m.%Y'
+    times:
+      name: Times
+      collapsed: true
+      input:
+        reminder_time:
+          name: Reminder time
+          default: '18:00:00'
+          selector:
+            time: {}
+        lead_days:
+          name: Advance notice
+          description: Days before the due date for the advance notice (0 = none).
+          default: 14
+          selector:
+            number:
+              min: 0
+              max: 365
+              unit_of_measurement: d
+              mode: box
+        repeat_days:
+          name: Repeat while overdue
+          description: Repeat the notification every this many days while overdue.
+          default: 7
+          selector:
+            number:
+              min: 1
+              max: 90
+              unit_of_measurement: d
+              mode: box
+
+    texts:
+      name: Texts
+      collapsed: true
+      input:
+        notification_title:
+          name: Notification title
+          default: Wartung
+        message_upcoming:
+          name: Advance notice text
+          description: 'Placeholders: {task}, {days}, {date}'
+          default: '{task} ist in {days} Tagen fällig ({date}).'
+        message_due:
+          name: Due text
+          description: 'Placeholders: {task}, {date}'
+          default: '{task} ist heute fällig.'
+        message_overdue:
+          name: Overdue text
+          description: 'Placeholders: {task}, {days}, {date}'
+          default: '{task} ist seit {days} Tagen überfällig (fällig war {date}).'
+        date_format:
+          name: Date format
+          description: strftime format for {date}, e.g. %d.%m.%Y
+          default: '%d.%m.%Y'
 
 mode: queued
 max_exceeded: silent
