@@ -1,81 +1,74 @@
 blueprint:
-  name: Weather notification (v1.0.0)
-  description: Send weather notifications based on the content of an input_text entity or on a time schedule.
+  name: Weather notification (v1.1.0)
+  description: >
+    Shows the text of a text helper as a notification, for example the rain of
+    the next hours from "Open-Meteo rain sensor". A new text replaces the
+    notification without a sound, an empty text removes it. Whoever dismisses
+    it only gets it again when the text changes.
   domain: automation
+  source_url: https://github.com/reniko/ha-blueprints/blob/main/weather-notification.yaml
+  homeassistant:
+    min_version: "2024.10.0"
   input:
     text_input_entity:
-      name: Text Input Entity
-      description: The input_text entity to check for weather information.
+      name: Text helper
       selector:
         entity:
-          domain: input_text
+          filter:
+            - domain: input_text
     notify_target:
-      name: Notification Service
-      description: The notification service to send messages to (e.g., notify.mobile_app_<device>).
-      selector:
-        text: {}
-    time_interval:
-      name: Time Interval
-      description: The time pattern (e.g. '/5') to trigger the automation.
-      default: "/5"
+      name: Notify action
+      description: For example notify.mobile_app_phone.
       selector:
         text: {}
     notification_tag:
-      name: Notification Tag
-      description: The tag to assign to the notification.
+      name: Tag
       default: "niederschlag"
       selector:
         text: {}
     notification_channel:
-      name: Notification Channel
-      description: The channel to assign to the notification.
+      name: Channel
+      description: Android notification channel.
       default: "wetter"
       selector:
         text: {}
     notification_title:
-      name: Notification Title
-      description: The title for the notification.
+      name: Title
       default: "Niederschlag vorhergesagt"
       selector:
         text: {}
-        
-mode: restart
 
-trigger:
-  - platform: state
-    entity_id: !input text_input_entity
-  - trigger: time_pattern
-    minutes: !input time_interval
+mode: queued
+max: 10
 
 variables:
-  text_input_entity: !input text_input_entity
-  notify_service: !input notify_target
-  time_interval_minutes: !input time_interval
-  notification_tag: !input notification_tag
-  notification_channel: !input notification_channel
-  notification_title: !input notification_title
+  tag: !input notification_tag
 
-action:
-  - choose:
-      - conditions:
-          - condition: or
-            conditions:
-              - condition: template
-                value_template: "{{ states(text_input_entity) | length > 0 }}"
-        sequence:
-          - service: "{{ notify_service }}"
-            data:
-              message: "{{ states(text_input_entity) }}"
-              title: "{{ notification_title }}"
-              data:
-                tag: "{{ notification_tag }}"
-                sticky: false
-                channel: "{{ notification_channel }}"
-    default:
-      - service: "{{ notify_service }}"
+triggers:
+  - trigger: state
+    entity_id: !input text_input_entity
+    not_to:
+      - unavailable
+      - unknown
+
+conditions: []
+
+actions:
+  - if: "{{ trigger.to_state.state | trim | length > 0 }}"
+    then:
+      - action: !input notify_target
         data:
-          message: "clear_notification"
+          title: !input notification_title
+          message: "{{ trigger.to_state.state }}"
           data:
-            tag: "{{ notification_tag }}"
+            tag: "{{ tag }}"
             sticky: false
-            channel: "{{ notification_channel }}"
+            channel: !input notification_channel
+            # Sound only if the phone does not show it already
+            alert_once: true
+    else:
+      - action: !input notify_target
+        data:
+          message: clear_notification
+          data:
+            tag: "{{ tag }}"
