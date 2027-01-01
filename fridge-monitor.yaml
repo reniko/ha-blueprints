@@ -1,5 +1,5 @@
 blueprint:
-  name: Fridge monitor (v1.0.0)
+  name: Fridge monitor (v1.0.1)
   description: >
     Watches a fridge (and optionally its freezer) and keeps one phone
     notification per problem for as long as the problem lasts: a compartment
@@ -23,6 +23,8 @@ blueprint:
     notification says so, because no temperature warning can come then.
   domain: automation
   source_url: https://github.com/reniko/ha-blueprints/blob/main/fridge-monitor.yaml
+  homeassistant:
+    min_version: "2024.10.0"
   input:
     sensors:
       name: Sensors
@@ -186,64 +188,64 @@ blueprint:
       input:
         title_fridge:
           name: Title, fridge too warm
-          default: Fridge too warm
+          default: Kühlschrank zu warm
           selector:
             text: {}
         message_fridge:
           name: Message, fridge too warm
           description: "Placeholders: {temperature}, {limit}"
-          default: Fridge at {temperature} °C, limit {limit} °C.
+          default: Kühlteil {temperature} °C, Grenze {limit} °C.
           selector:
             text: {}
         title_freezer:
           name: Title, freezer too warm
-          default: Freezer too warm
+          default: Gefrierschrank zu warm
           selector:
             text: {}
         message_freezer:
           name: Message, freezer too warm
           description: "Placeholders: {temperature}, {limit}"
-          default: Freezer at {temperature} °C, limit {limit} °C.
+          default: Gefrierteil {temperature} °C, Grenze {limit} °C.
           selector:
             text: {}
         title_door:
           name: Title, door open
-          default: Fridge open
+          default: Kühlschrank offen
           selector:
             text: {}
         message_door:
           name: Message, door open
           description: "Placeholders: {doors}, {minutes}"
-          default: "{doors} open for more than {minutes} minutes."
+          default: "{doors} seit über {minutes} Minuten offen."
           selector:
             text: {}
         door_joiner:
           name: Word between door names
-          default: and
+          default: und
           selector:
             text: {}
         title_offline:
           name: Title, not reporting
-          default: Fridge not reporting
+          default: Kühlschrank nicht erreichbar
           selector:
             text: {}
         message_offline:
           name: Message, not reporting
           description: "Placeholders: {minutes}"
           default: >-
-            No values from the fridge for {minutes} minutes. Temperature
-            warnings cannot come until it reports again.
+            Seit {minutes} Minuten keine Werte vom Kühlschrank. Solange kommen
+            keine Temperaturwarnungen.
           selector:
             text: {}
         title_filter:
           name: Title, filter due
-          default: Replace the filter
+          default: Filter wechseln
           selector:
             text: {}
         message_filter:
           name: Message, filter due
           description: "Placeholders: {state}"
-          default: The fridge filter is due (status {state}).
+          default: Der Filter des Kühlschranks ist fällig (Status {state}).
           selector:
             text: {}
 

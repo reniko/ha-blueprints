@@ -1,16 +1,22 @@
 blueprint:
-  name: Garbage reminder (v1.0.0)
+  name: Garbage reminder (v1.0.1)
+  description: >
+    Reminds of the garbage collection at a fixed time, one or more days ahead,
+    and names what is collected.
   domain: automation
+  source_url: https://github.com/reniko/ha-blueprints/blob/main/garbage-reminder.yaml
+  homeassistant:
+    min_version: "2024.10.0"
   input:
     reminder_time:
       name: Reminder time
-      description: Uhrzeit der Erinnerung am Vortag / mit Offset
+      description: On the day of the collection minus the day offset.
       default: '18:00:00'
       selector:
         time: {}
     day_offset:
       name: Day offset
-      description: Wieviele Tage im Voraus erinnert werden soll (1 = morgen, 0 = heute usw.)
+      description: How many days ahead (1 = the evening before, 0 = the same day).
       default: 1
       selector:
         number:
@@ -19,16 +25,16 @@ blueprint:
           mode: box
     reminder_title:
       name: Reminder title
-      default: Garbage reminder
+      default: Müllerinnerung
     reminder_message:
       name: Reminder message
+      description: The names of the sensors that are due are added at the end.
       default: 'Morgen wird abgeholt: '
 
     notify_entities:
-      name: Notify-Entities
+      name: Notify entities
       description: >-
-        Moderne Notify-Entities, z.B. die der SMTP-Integration. Ersetzt das
-        veraltete notify.smtp, das in HA 2027.3.0 entfernt wird.
+        Notify entities, e.g. those of the SMTP integration.
       default: []
       selector:
         entity:
@@ -38,19 +44,18 @@ blueprint:
           multiple: true
 
     notify_services:
-      name: Notify-Services (Legacy)
+      name: Notify services
       description: >-
-        Klassische Notify-Services, die (noch) kein Entity-Äquivalent haben, z.B.
-        eine YAML-Notify-Gruppe oder notify.telegram. Voller Servicename
-        inklusive "notify.".
+        Notify services without an entity, e.g. a YAML notify group. Full
+        service name including "notify.".
       default: []
       selector:
         text:
           multiple: true
 
     garbage_sensors:
-      name: Müll-Sensoren
-      description: Beliebig viele Sensoren, die das Resttage-Attribut tragen
+      name: Garbage sensors
+      description: Sensors with the days until the collection as an attribute.
       selector:
         entity:
           filter:
@@ -58,13 +63,12 @@ blueprint:
                 - sensor
           multiple: true
 
-    # Name des Attributs mit der Restzeit – bei dir "daysTo"
     garbage_sensor_days_attr:
       name: Days-to attribute
-      description: Attribut am Sensor, das die Resttage enthält
+      description: Attribute with the days until the collection.
       default: daysTo
 
-  source_url: https://github.com/reniko/ha-blueprints/blob/main/garbage-reminder.yaml
+mode: single
 
 variables:
   garbage_sensors: !input garbage_sensors
@@ -74,7 +78,7 @@ variables:
   day_offset: !input day_offset
   garbage_sensor_days_attr: !input garbage_sensor_days_attr
 
-  # Friendly Names aller Sensoren, deren Resttage dem gewünschten Offset entsprechen
+  # Names of all sensors that are due in this many days
   sensors_due: >-
     {%- set ns = namespace(names=[]) -%}
     {%- for s in garbage_sensors -%}

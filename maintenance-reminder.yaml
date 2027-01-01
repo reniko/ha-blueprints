@@ -1,5 +1,5 @@
 blueprint:
-  name: Maintenance reminder (v1.0.0)
+  name: Maintenance reminder (v1.0.1)
   description: >
     Reminds about a recurring maintenance task (e.g. replacing a filter).
     The next due date lives in an input_datetime, so it can be postponed by
@@ -11,6 +11,8 @@ blueprint:
     the future removes an open item at the next reminder time.
   domain: automation
   source_url: https://github.com/reniko/ha-blueprints/blob/main/maintenance-reminder.yaml
+  homeassistant:
+    min_version: "2024.10.0"
   input:
     task_name:
       name: Task name
@@ -95,9 +97,9 @@ blueprint:
             - domain: notify
           multiple: true
     notify_services:
-      name: Notify services (legacy)
+      name: Notify services
       description: >-
-        Classic notify services without an entity, e.g. a YAML notify group.
+        Notify services without an entity, e.g. a YAML notify group.
         Full service name including "notify.".
       default: []
       selector:
@@ -106,23 +108,23 @@ blueprint:
 
     notification_title:
       name: Notification title
-      default: Maintenance
+      default: Wartung
     message_upcoming:
       name: Advance notice text
       description: 'Placeholders: {task}, {days}, {date}'
-      default: '{task} is due in {days} days ({date}).'
+      default: '{task} ist in {days} Tagen fällig ({date}).'
     message_due:
       name: Due text
       description: 'Placeholders: {task}, {date}'
-      default: '{task} is due today.'
+      default: '{task} ist heute fällig.'
     message_overdue:
       name: Overdue text
       description: 'Placeholders: {task}, {days}, {date}'
-      default: '{task} is overdue by {days} days ({date}).'
+      default: '{task} ist seit {days} Tagen überfällig (fällig war {date}).'
     date_format:
       name: Date format
       description: strftime format for {date}, e.g. %d.%m.%Y
-      default: '%Y-%m-%d'
+      default: '%d.%m.%Y'
 
 mode: queued
 max_exceeded: silent

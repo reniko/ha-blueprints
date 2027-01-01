@@ -1,14 +1,18 @@
 blueprint:
-  name: Shelly button (v1.0.0)
-  description: "Blueprint for Shelly Button with multiple press types"
+  name: Shelly button (v1.0.1)
+  description: Runs actions when a Shelly button is pressed once, twice, three times or long.
   domain: automation
+  source_url: https://github.com/reniko/ha-blueprints/blob/main/shelly-button.yaml
+  homeassistant:
+    min_version: "2024.10.0"
   input:
     shelly_button:
       name: Shelly Button
       description: "The Shelly Button to use"
       selector:
         device:
-          integration: bthome
+          filter:
+            - integration: bthome
     press_action:
       name: Press Action
       description: "Action to perform on single press"
@@ -33,6 +37,8 @@ blueprint:
       selector:
         action: {}
       default: []
+
+mode: single
 
 triggers:
   - trigger: device
@@ -74,4 +80,3 @@ actions:
           - condition: template
             value_template: "{{ trigger.event.data.event_type == 'long_press' }}"
         sequence: !input long_press_action
-mode: single
