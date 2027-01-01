@@ -1,64 +1,111 @@
 blueprint:
-  name: Let's Encrypt renewal (v1.0.0)
+  name: Let's Encrypt renewal (v1.1.0)
   description: >
-    • Checks the certificate once a day and starts the Let's Encrypt add-on
-      when it expires within the configured number of days (or when the
-      expiry sensor has no value)
-    • Optionally restarts the proxy add-on afterwards
-    • Re-reads the Certificate Expiry sensor and runs the success actions only
-      when the expiry date has actually moved, otherwise the failure actions
-    • `days_left` is available in both action lists, e.g. in a message
+    Renews a certificate with the Let's Encrypt app (formerly add-on) before
+    it expires, restarts the proxy so that it uses the new one, and then checks
+    the certificate that is really served.
+
+
+    It looks once a day and acts if the certificate expires within the number
+    of days below, or if the sensor has no value. If a step fails, the failure
+    actions run and can say which one it was.
+
+
+    **Variables for both action lists:** `days_left` is the number of days the
+    certificate is still valid, `problem` is the text of the step that failed.
   domain: automation
   source_url: https://github.com/reniko/ha-blueprints/blob/main/letsencrypt-renewal.yaml
-
+  homeassistant:
+    # The actions hassio.app_*
+    min_version: "2026.10.0"
   input:
     cert_expiry_sensor:
-      name: Certificate Expiry Sensor
-      description: Sensor of the Certificate Expiry integration
-      selector: { entity: { integration: cert_expiry, domain: sensor } }
-
+      name: Certificate expiry
+      description: Sensor of the integration Certificate Expiry.
+      selector:
+        entity:
+          filter:
+            - integration: cert_expiry
+              domain: sensor
     renew_days:
-      name: Renew Below (days)
+      name: Renew below
       default: 29
-      selector: { number: { min: 1, max: 60, unit_of_measurement: days, mode: box } }
-
+      selector:
+        number:
+          min: 1
+          max: 60
+          unit_of_measurement: days
+          mode: box
     check_time:
-      name: Check Time
+      name: Time of the check
       default: "02:00:00"
-      selector: { time: {} }
-
+      selector:
+        time: {}
     letsencrypt_addon:
-      name: Let's Encrypt Add-on (slug)
+      name: Let's Encrypt app (slug)
       default: core_letsencrypt
-      selector: { text: {} }
-
+      selector:
+        text: {}
     restart_proxy:
-      name: Restart Proxy Add-on
+      name: Restart the proxy
       default: true
-      selector: { boolean: {} }
-
+      selector:
+        boolean: {}
     proxy_addon:
-      name: Proxy Add-on (slug)
+      name: Proxy app (slug)
       default: core_nginx_proxy
-      selector: { text: {} }
-
+      selector:
+        text: {}
     wait_minutes:
-      name: Wait for Let's Encrypt (minutes)
-      description: Time the Let's Encrypt add-on gets before the proxy is restarted and the certificate is checked
+      name: Time for Let's Encrypt
+      description: The proxy is restarted and the certificate checked after this.
       default: 5
-      selector: { number: { min: 1, max: 60, unit_of_measurement: min, mode: box } }
-
+      selector:
+        number:
+          min: 1
+          max: 60
+          unit_of_measurement: min
+          mode: box
     success_action:
-      name: Success Actions
-      description: Run when the certificate is valid for more than "Renew Below" days afterwards
+      name: If it was renewed
       default: []
-      selector: { action: {} }
-
+      selector:
+        action: {}
     failure_action:
-      name: Failure Actions
-      description: Run when the certificate still expires within "Renew Below" days, or the sensor has no value
+      name: If it was not renewed
       default: []
-      selector: { action: {} }
+      selector:
+        action: {}
+
+    texts:
+      name: Texts for the variables
+      collapsed: true
+      input:
+        problem_start:
+          name: "problem: Let's Encrypt did not start"
+          default: "Das Let's-Encrypt-Add-on ließ sich nicht starten."
+          selector:
+            text: {}
+        problem_proxy:
+          name: "problem: the proxy did not restart"
+          default: "Der Proxy ließ sich nicht neu starten."
+          selector:
+            text: {}
+        problem_sensor:
+          name: "problem: the certificate could not be read"
+          default: "Das Zertifikat ließ sich nicht abrufen."
+          selector:
+            text: {}
+        problem_certificate:
+          name: "problem: the certificate is still the old one"
+          default: "Es wird noch das alte Zertifikat ausgeliefert."
+          selector:
+            text: {}
+        days_unknown:
+          name: "days_left: not known"
+          default: "unbekannt"
+          selector:
+            text: {}
 
 mode: single
 
@@ -66,48 +113,76 @@ variables:
   cert_sensor: !input cert_expiry_sensor
   renew_days: !input renew_days
   restart_proxy: !input restart_proxy
-  days_left_before: >-
-    {{ ((as_timestamp(states(cert_sensor), 0) - as_timestamp(now())) / 86400) | int }}
+  problem_start: !input problem_start
+  problem_proxy: !input problem_proxy
+  problem_sensor: !input problem_sensor
+  problem_certificate: !input problem_certificate
+  days_unknown: !input days_unknown
 
 triggers:
   - trigger: time
     at: !input check_time
 
 conditions:
-  - condition: template
-    value_template: "{{ not has_value(cert_sensor) or days_left_before < renew_days }}"
+  - alias: No value, or it expires soon
+    condition: template
+    value_template: >-
+      {{ not has_value(cert_sensor)
+         or (as_timestamp(states(cert_sensor), 0) - now().timestamp()) / 86400 < renew_days }}
 
 actions:
-  - action: hassio.addon_start
-    data:
-      addon: !input letsencrypt_addon
+  - variables:
+      started: false
+      restarted: false
 
-  - delay:
-      minutes: !input wait_minutes
-
-  - if:
-      - condition: template
-        value_template: "{{ restart_proxy }}"
-    then:
-      - action: hassio.addon_restart
+  # The variable is only set if the action before it worked
+  - alias: Start Let's Encrypt
+    sequence:
+      - action: hassio.app_start
         data:
-          addon: !input proxy_addon
-      - delay:
-          minutes: 1
+          app: !input letsencrypt_addon
+      - variables:
+          started: true
+    continue_on_error: true
 
-  # The sensor polls on its own schedule; force a fresh read of the served certificate
+  # Without a new certificate a restart would only interrupt connections
+  - if: "{{ started }}"
+    then:
+      - delay:
+          minutes: !input wait_minutes
+      - if: "{{ restart_proxy }}"
+        then:
+          - alias: Restart the proxy
+            sequence:
+              - action: hassio.app_restart
+                data:
+                  app: !input proxy_addon
+              - variables:
+                  restarted: true
+            continue_on_error: true
+          - delay:
+              minutes: 1
+
+  # The sensor reads the certificate only twice a day by itself
   - action: homeassistant.update_entity
-    target:
+    data:
       entity_id: !input cert_expiry_sensor
+    continue_on_error: true
   - delay:
       seconds: 30
 
   - variables:
-      days_left: >-
-        {{ ((as_timestamp(states(cert_sensor), 0) - as_timestamp(now())) / 86400) | int }}
+      seconds_left: >-
+        {{ as_timestamp(states(cert_sensor), 0) - now().timestamp()
+           if has_value(cert_sensor) else none }}
+      days_left: "{{ (seconds_left / 86400) | int if seconds_left is not none else days_unknown }}"
+      problem: >-
+        {% if not started %}{{ problem_start }}
+        {% elif restart_proxy and not restarted %}{{ problem_proxy }}
+        {% elif seconds_left is none %}{{ problem_sensor }}
+        {% elif days_left <= renew_days %}{{ problem_certificate }}
+        {% endif %}
 
-  - if:
-      - condition: template
-        value_template: "{{ has_value(cert_sensor) and days_left > renew_days }}"
+  - if: "{{ problem | length == 0 }}"
     then: !input success_action
     else: !input failure_action
