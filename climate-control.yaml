@@ -1,5 +1,5 @@
 blueprint:
-  name: Climate control (v2.6.1)
+  name: Climate control (v2.7.0)
   description: >
     Keeps a room between two temperatures with an air conditioner, a heater at
     a switch, a fan at a switch, or any mix of them. Every few minutes it picks
@@ -284,6 +284,119 @@ blueprint:
           selector:
             text: {}
 
+    texts:
+      name: Texts
+      description: For the notification and the logbook.
+      collapsed: true
+      input:
+        title_heat:
+          name: Title, heats
+          default: "heizt"
+          selector:
+            text: {}
+        title_cool:
+          name: Title, cools
+          default: "kühlt"
+          selector:
+            text: {}
+        title_vent:
+          name: Title, ventilates
+          default: "lüftet"
+          selector:
+            text: {}
+        title_off:
+          name: Title, off
+          default: "aus"
+          selector:
+            text: {}
+        title_stopped:
+          name: Title, just turned off
+          description: "Placeholder: {before}, the title of the mode before"
+          default: "{before} nicht mehr"
+          selector:
+            text: {}
+        text_readings:
+          name: Readings
+          description: "Placeholders: {inside}, {outside}, {forecast}, {pv}. Remove what you do not have."
+          default: "Innen {inside}, außen {outside}, heute max. {forecast}, PV {pv}"
+          selector:
+            text: {}
+        text_fine:
+          name: Off, temperature is fine
+          default: "Temperatur passt, nichts zu tun."
+          selector:
+            text: {}
+        text_missing:
+          name: Off, no inside temperature
+          default: "Innentemperatur fehlt, zur Sicherheit alles aus."
+          selector:
+            text: {}
+        text_too_cold:
+          name: Heats, at the lower limit
+          default: "Zu kalt, heizt auch ohne PV-Überschuss."
+          selector:
+            text: {}
+        text_cool_room:
+          name: Heats early, cool room
+          default: "Kühl und PV-Überschuss, heizt vorsorglich."
+          selector:
+            text: {}
+        text_cold_day:
+          name: Heats early, cold day
+          default: "Kalter Tag und PV-Überschuss, heizt vorsorglich."
+          selector:
+            text: {}
+        text_no_heating:
+          name: Does not heat early, no PV energy
+          default: "Kein PV-Überschuss, deshalb kein vorsorgliches Heizen."
+          selector:
+            text: {}
+        text_too_hot:
+          name: Cools, at the upper limit
+          default: "Zu warm, kühlt auch ohne PV-Überschuss."
+          selector:
+            text: {}
+        text_warm_room:
+          name: Cools early, warm room
+          default: "Warm und PV-Überschuss, kühlt vorsorglich."
+          selector:
+            text: {}
+        text_hot_day:
+          name: Cools early, hot day
+          default: "Heißer Tag und PV-Überschuss, kühlt vorsorglich."
+          selector:
+            text: {}
+        text_no_cooling:
+          name: Does not cool early, no PV energy
+          default: "Kein PV-Überschuss, deshalb kein vorsorgliches Kühlen."
+          selector:
+            text: {}
+        text_warmer_outside:
+          name: Ventilates, warmer outside
+          default: "Zu kalt, draußen ist es wärmer."
+          selector:
+            text: {}
+        text_cooler_outside:
+          name: Ventilates, cooler outside
+          default: "Zu warm, draußen ist es kühler."
+          selector:
+            text: {}
+        text_cannot_heat:
+          name: Should heat, but no device can
+          default: "Heizen wäre sinnvoll, ist aber nicht möglich."
+          selector:
+            text: {}
+        text_cannot_cool:
+          name: Should cool, but no device can
+          default: "Kühlen wäre sinnvoll, ist aber nicht möglich."
+          selector:
+            text: {}
+        text_cannot_ventilate:
+          name: Should ventilate, but no device can
+          default: "Lüften wäre sinnvoll, ist aber nicht möglich."
+          selector:
+            text: {}
+
 # A new run replaces one that hangs, for example in an action of a device
 mode: restart
 
@@ -311,7 +424,6 @@ variables:
   cooling_temperature: !input cooling_temperature
   mode_helper: !input mode_helper
   notify_target: !input notify_entity
-  log_name: !input log_name
 
 triggers:
   - trigger: time
@@ -358,47 +470,55 @@ actions:
 
   - alias: Decide
     variables:
+      hot_day: >-
+        {{ inside is not none and forecast is not none
+           and forecast >= cool_early and inside > cool_early_stop }}
+      cold_day: >-
+        {{ inside is not none and forecast is not none
+           and forecast <= heat_early and inside < heat_early_stop }}
       decision: >-
         {% if inside is none %}
-          {% set d = ['OFF', 'inside temperature missing'] %}
+          {% set d = ['OFF', 'missing'] %}
         {% elif inside <= heat_at %}
           {% if outside is not none and outside >= heat_early %}
-            {% set d = ['VENT', 'too cold, warm outside'] %}
+            {% set d = ['VENT', 'warmer_outside'] %}
           {% else %}
-            {% set d = ['HEAT', 'too cold'] %}
+            {% set d = ['HEAT', 'too_cold'] %}
           {% endif %}
         {% elif inside >= cool_at %}
           {% if outside is not none and outside <= cool_early %}
-            {% set d = ['VENT', 'too hot, cooler outside'] %}
+            {% set d = ['VENT', 'cooler_outside'] %}
           {% else %}
-            {% set d = ['COOL', 'too hot'] %}
+            {% set d = ['COOL', 'too_hot'] %}
           {% endif %}
         {% elif inside < heat_early %}
           {% if outside is not none and outside > inside + difference %}
-            {% set d = ['VENT', 'cool, warmer outside'] %}
+            {% set d = ['VENT', 'warmer_outside'] %}
           {% elif pv %}
-            {% set d = ['HEAT', 'cool, PV energy to spare'] %}
+            {% set d = ['HEAT', 'cool_room'] %}
           {% else %}
-            {% set d = ['OFF', 'cool, but no PV energy to spare'] %}
+            {% set d = ['OFF', 'no_heating'] %}
           {% endif %}
         {% elif inside > cool_early %}
           {% if outside is not none and outside < inside - difference %}
-            {% set d = ['VENT', 'warm, cooler outside'] %}
+            {% set d = ['VENT', 'cooler_outside'] %}
           {% elif pv %}
-            {% set d = ['COOL', 'warm, PV energy to spare'] %}
+            {% set d = ['COOL', 'warm_room'] %}
           {% else %}
-            {% set d = ['OFF', 'warm, but no PV energy to spare'] %}
+            {% set d = ['OFF', 'no_cooling'] %}
           {% endif %}
-        {% elif pv and forecast is not none and forecast >= cool_early
-                and inside > cool_early_stop %}
-          {% set d = ['COOL', 'hot day ahead, PV energy to spare'] %}
-        {% elif pv and forecast is not none and forecast <= heat_early
-                and inside < heat_early_stop %}
-          {% set d = ['HEAT', 'cold day ahead, PV energy to spare'] %}
+        {% elif hot_day and pv %}
+          {% set d = ['COOL', 'hot_day'] %}
+        {% elif cold_day and pv %}
+          {% set d = ['HEAT', 'cold_day'] %}
+        {% elif hot_day %}
+          {% set d = ['OFF', 'no_cooling'] %}
+        {% elif cold_day %}
+          {% set d = ['OFF', 'no_heating'] %}
         {% else %}
-          {% set d = ['OFF', 'temperature is fine'] %}
+          {% set d = ['OFF', 'fine'] %}
         {% endif %}
-        {{ {'mode': d[0], 'reason': d[1]} }}
+        {{ {'mode': d[0], 'text': d[1]} }}
 
   - alias: Use what the devices can do
     variables:
@@ -418,18 +538,6 @@ actions:
       climate_mode: >-
         {{ {'HEAT': 'off' if heater_switch else 'heat',
             'COOL': 'cool', 'VENT': 'fan_only'}.get(mode, 'off') }}
-      readings: >-
-        {% set ns = namespace(out=[]) %}
-        {% for name, value in [('Inside', inside), ('outside', outside), ('forecast', forecast)] %}
-          {% set ns.out = ns.out + [name ~ ' ' ~ (value ~ ' °C' if value is not none else '?')] %}
-        {% endfor %}
-        {% if pv_sensor %}
-          {% set ns.out = ns.out + ['PV ' ~ states(pv_sensor[0]) ~ ' W'] %}
-        {% endif %}
-        {{ ns.out | join(', ') }}
-      summary: >-
-        {{ decision.reason }}{{ ' (' ~ decision.mode ~ ' not possible)' if decision.mode != mode }},
-        before: {{ previous_mode }}. {{ readings }}
 
   # In parallel, so that a failing device or notification stops nothing else
   - alias: Act
@@ -476,28 +584,75 @@ actions:
               entity_id: "{{ mode_helper }}"
             data:
               value: "{{ mode }}"
-      - alias: Logbook
-        action: logbook.log
-        data:
-          name: "{{ log_name }}"
-          message: "{{ mode }}: {{ summary }}"
-          entity_id: "{{ (climate_entity + heater_switch + vent_switch + [inside_sensor])[0] }}"
-      - alias: Notification
-        if: "{{ notify_target | count > 0 and (not mode_helper or previous_mode != mode) }}"
-        then:
-          # Only a notify action takes a tag, a notify entity needs send_message
-          - if: "{{ states[notify_target] is not none }}"
+      - alias: Logbook and notification
+        sequence:
+          # Here and not at the top, so that a broken text does not stop the devices
+          - variables:
+              log_name: !input log_name
+              titles:
+                HEAT: !input title_heat
+                COOL: !input title_cool
+                VENT: !input title_vent
+                "OFF": !input title_off
+                stopped: !input title_stopped
+              texts:
+                readings: !input text_readings
+                fine: !input text_fine
+                missing: !input text_missing
+                too_cold: !input text_too_cold
+                cool_room: !input text_cool_room
+                cold_day: !input text_cold_day
+                no_heating: !input text_no_heating
+                too_hot: !input text_too_hot
+                warm_room: !input text_warm_room
+                hot_day: !input text_hot_day
+                no_cooling: !input text_no_cooling
+                warmer_outside: !input text_warmer_outside
+                cooler_outside: !input text_cooler_outside
+                cannot_heat: !input text_cannot_heat
+                cannot_cool: !input text_cannot_cool
+                cannot_ventilate: !input text_cannot_ventilate
+              title: >-
+                {% if mode == 'OFF' and previous_mode in ['HEAT', 'COOL', 'VENT'] %}
+                  {{ titles.stopped | replace('{before}', titles[previous_mode]) }}
+                {% else %}
+                  {{ titles[mode] }}
+                {% endif %}
+              reason: >-
+                {% set cannot = {'HEAT': 'cannot_heat', 'COOL': 'cannot_cool', 'VENT': 'cannot_ventilate'} %}
+                {{ texts[decision.text if mode == decision.mode else cannot[decision.mode]] }}
+              # With a decimal comma, like the German texts
+              readings: >-
+                {% set ns = namespace(text=texts.readings) %}
+                {% for name, value in {'inside': inside, 'outside': outside, 'forecast': forecast}.items() %}
+                  {% set value = '?' if value is none else value | round(1) ~ ' °C' %}
+                  {% set ns.text = ns.text | replace('{' ~ name ~ '}', value | replace('.', ',')) %}
+                {% endfor %}
+                {% set power = states(pv_sensor[0]) if pv_sensor else none %}
+                {{ ns.text | replace('{pv}', power | float | round | int ~ ' W' if is_number(power) else '?') }}
+          - alias: Logbook
+            action: logbook.log
+            data:
+              name: "{{ log_name }}"
+              message: "{{ title }}: {{ reason }} {{ readings }}"
+              entity_id: "{{ (climate_entity + heater_switch + vent_switch + [inside_sensor])[0] }}"
+            continue_on_error: true
+          - alias: Notification
+            if: "{{ notify_target | count > 0 and (not mode_helper or previous_mode != mode) }}"
             then:
-              - action: notify.send_message
-                target:
-                  entity_id: "{{ notify_target }}"
-                data:
-                  title: "{{ log_name }}: {{ mode }}"
-                  message: "{{ summary }}"
-            else:
-              - action: "{{ notify_target }}"
-                data:
-                  title: "{{ log_name }}: {{ mode }}"
-                  message: "{{ summary }}"
-                  data:
-                    tag: "climate-control-{{ this.entity_id }}"
+              # Only a notify action takes a tag, a notify entity needs send_message
+              - if: "{{ states[notify_target] is not none }}"
+                then:
+                  - action: notify.send_message
+                    target:
+                      entity_id: "{{ notify_target }}"
+                    data:
+                      title: "{{ log_name }}: {{ title }}"
+                      message: "{{ reason }}\n{{ readings }}"
+                else:
+                  - action: "{{ notify_target }}"
+                    data:
+                      title: "{{ log_name }}: {{ title }}"
+                      message: "{{ reason }}\n{{ readings }}"
+                      data:
+                        tag: "climate-control-{{ this.entity_id }}"
