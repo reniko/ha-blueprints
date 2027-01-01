@@ -1,294 +1,285 @@
 blueprint:
-  name: Open door notification (v2.3.3)
+  name: Open door notification (v2.4.0)
   description: >
-    • Alerts when door is open, unlocked, or both, starting at the configured
-      start‑time; clears (and optionally confirms) at end‑time or when door is safe  
-    • Configurable texts, titles, and button label  
-    • Notification button locks the door  
-    • Reboot‑safe and “mode: restart”
-  domain: automation
-  source_url: https://raw.githubusercontent.com/reniko/ha-blueprints/main/open-door-notification.yaml
+    Tells in the evening whether a door is closed and locked, and watches it
+    through the night.
 
-  ######################################################################
-  ##  INPUTS
-  ######################################################################
+
+    At the start time it sends one notification: secure, or a warning. After
+    that it only speaks up when something changes: a warning when the door is
+    opened or unlocked, and once "secure" when it is closed and locked again.
+    A button in the warning locks the door. At the end time all notifications
+    are removed.
+
+
+    If the lock or the door sensor does not report, this is never taken for
+    secure. After a short while a warning of its own is sent.
+
+
+    Run by hand, it sends the current state at any time of the day.
+  domain: automation
+  source_url: https://github.com/reniko/ha-blueprints/blob/main/open-door-notification.yaml
+  homeassistant:
+    # From here on a variable set inside a loop is kept for the next round
+    min_version: "2025.4.0"
   input:
     lock_entity:
-      name: Lock Entity
-      selector: { entity: { domain: lock } }
-
+      name: Lock
+      selector:
+        entity:
+          filter:
+            - domain: lock
     door_sensor:
-      name: Door Sensor
-      selector: { entity: { domain: binary_sensor } }
-
+      name: Door sensor
+      description: On means open.
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
     notify_target:
-      name: Notification Service
-      description: Notify service, e.g. notify.mobile_app_<device> or a notify group
-      selector: { text: {} }
-
+      name: Notify action
+      description: For example notify.family. It must lead to the companion app.
+      selector:
+        text: {}
     time_start:
-      name: Start Time
+      name: Start
       default: "22:00:00"
-      selector: { time: {} }
-
+      selector:
+        time: {}
     time_end:
-      name: End Time
+      name: End
       default: "06:00:00"
-      selector: { time: {} }
+      selector:
+        time: {}
+    unknown_delay:
+      name: Warn if the state is unknown for
+      description: >-
+        Short gaps are normal. After a start of Home Assistant it waits at
+        least 5 minutes.
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 60
+          unit_of_measurement: min
 
     notification_title:
-      name: Alert Title
-      default: "Front Door Alert"
-      selector: { text: {} }
-
+      name: Title of a warning
+      default: "Tür unsicher"
+      selector:
+        text: {}
     message_door_open:
-      name: Message – Door Open
-      default: "The door is closed but unlocked."
-      selector: { text: {} }
-
+      name: Text if open, but locked
+      default: "Die Tür ist offen, aber abgeschlossen."
+      selector:
+        text: {}
     message_door_unlocked:
-      name: Message – Door Unlocked
-      default: "The door is unlocked."
-      selector: { text: {} }
-
+      name: Text if closed, but not locked
+      default: "Die Tür ist zu, aber nicht abgeschlossen."
+      selector:
+        text: {}
     message_door_open_unlocked:
-      name: Message – Door Open & Unlocked
-      default: "The door is open and unlocked."
-      selector: { text: {} }
-
+      name: Text if open and not locked
+      default: "Die Tür ist offen und nicht abgeschlossen."
+      selector:
+        text: {}
+    message_unknown:
+      name: Text if the state is unknown
+      default: "Zustand des Schlosses unbekannt, bitte prüfen."
+      selector:
+        text: {}
     lock_action_title:
-      name: Lock‑Button Text
-      default: "Lock the Door"
-      selector: { text: {} }
-
+      name: Text on the button
+      default: "Abschließen"
+      selector:
+        text: {}
     notify_when_secure:
-      name: Notify When Secure
+      name: Notify when secure
+      description: If off, a warning only disappears.
       default: true
-      selector: { boolean: {} }
-
+      selector:
+        boolean: {}
     all_secure_title:
-      name: All‑Secure Title
-      default: "All Secure"
-      selector: { text: {} }
-
+      name: Title if secure
+      default: "Tür ist sicher"
+      selector:
+        text: {}
     message_secure:
-      name: Message – All Secure
-      default: "The door is now locked and closed."
-      selector: { text: {} }
+      name: Text if secure
+      default: "Die Tür ist zu und abgeschlossen."
+      selector:
+        text: {}
 
+# One run lasts from the start to the end time. It remembers what was sent.
 mode: restart
 
-######################################################################
-##  TRIGGERS
-######################################################################
-trigger:
-  # Door / lock state changes
-  - platform: state
-    entity_id: !input lock_entity
-  - platform: state
-    entity_id: !input door_sensor
+trigger_variables:
+  lock_entity: !input lock_entity
 
-  # Start of monitoring window
-  - platform: time
-    at: !input time_start
-    id: window_start
-
-  # End of monitoring window – used to clear lingering alerts
-  - platform: time
-    at: !input time_end
-    id: window_end
-
-  # Home‑Assistant restart
-  - platform: homeassistant
-    event: start
-    id: ha_start
-
-  # Button pressed in mobile notification
-  - platform: event
-    event_type: mobile_app_notification_action
-    event_data: { action: LOCK_DOOR }
-    id: lock_button
-
-######################################################################
-##  VARIABLES
-######################################################################
 variables:
   lock_entity: !input lock_entity
   door_sensor: !input door_sensor
-  time_start_var: !input time_start
-  time_end_var:   !input time_end
-
-  alert_title:        !input notification_title
-  all_secure_title:   !input all_secure_title
-  lock_btn_title:     !input lock_action_title
-  msg_open:           !input message_door_open
-  msg_unlocked:       !input message_door_unlocked
-  msg_open_unlocked:  !input message_door_open_unlocked
-  msg_secure:         !input message_secure
+  unknown_delay: !input unknown_delay
+  notify_target: !input notify_target
   notify_when_secure: !input notify_when_secure
+  title_alert: !input notification_title
+  title_secure: !input all_secure_title
+  button: !input lock_action_title
+  messages:
+    secure: !input message_secure
+    open: !input message_door_open
+    unlocked: !input message_door_unlocked
+    open_unlocked: !input message_door_open_unlocked
+    unknown: !input message_unknown
+  # Two tags, so that a warning can be removed without removing "secure"
+  tag_alert: "door_alert_{{ lock_entity }}"
+  tag_secure: "door_secure_{{ lock_entity }}"
+  reason: "{{ trigger.id | default('start') }}"
 
-  door_open:      "{{ is_state(door_sensor, 'on') }}"
-  door_unlocked:  "{{ is_state(lock_entity, 'unlocked') }}"
-  door_closed:    "{{ is_state(door_sensor, 'off') }}"
-  show_lock_btn:  "{{ door_unlocked and door_closed }}"
+triggers:
+  - trigger: time
+    at: !input time_start
+    id: start
+  - trigger: time
+    at: !input time_end
+    id: end
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: "LOCK_DOOR_{{ lock_entity }}"
+    id: lock
+  - trigger: homeassistant
+    event: start
+    id: restart
+  - trigger: event
+    event_type: automation_reloaded
+    id: restart
+  # Only if no run is active, for example because the automation was off
+  - trigger: state
+    entity_id:
+      - !input lock_entity
+      - !input door_sensor
+    to: null
+    id: change
 
-  alert_message: >
-    {% if door_open and door_unlocked %}
-      {{ msg_open_unlocked }}
-    {% elif door_open %}
-      {{ msg_open }}
-    {% elif door_unlocked %}
-      {{ msg_unlocked }}
-    {% else %}
-      {{ '' }}
-    {% endif %}
+conditions:
+  - or:
+      - condition: trigger
+        id:
+          - end
+          - lock
+          - restart
+      - and:
+          - condition: time
+            after: !input time_start
+            before: !input time_end
+          - "{{ reason != 'change' or this.attributes.current | int(0) == 0 }}"
 
-######################################################################
-##  CONDITIONS
-######################################################################
-# Allow button event & end‑time trigger unconditionally.
-# For other triggers, require we are INSIDE the monitoring window.
-condition:
-  - condition: or
-    conditions:
-      - condition: template
-        value_template: "{{ trigger.id in ['lock_button', 'window_end'] }}"
-      - condition: template
-        value_template: >
-          {% set now = now().time() %}
-          {% set start = strptime(time_start_var, '%H:%M:%S').time() %}
-          {% set end   = strptime(time_end_var,   '%H:%M:%S').time() %}
-          {% if start < end %}
-            {{ start <= now <= end }}
-          {% else %}
-            {{ now >= start or now <= end }}
-          {% endif %}
+actions:
+  - alias: Lock the door
+    if:
+      - condition: trigger
+        id: lock
+    then:
+      # A bolt thrown with the door open would keep it from closing
+      - if: "{{ not is_state(door_sensor, 'on') }}"
+        then:
+          - action: lock.lock
+            target:
+              entity_id: !input lock_entity
+            continue_on_error: true
+          - wait_template: "{{ is_state(lock_entity, 'locked') }}"
+            timeout:
+              minutes: !input unknown_delay
 
-######################################################################
-##  ACTIONS
-######################################################################
-action:
+  - alias: Remove a warning that may be out of date
+    if: "{{ reason != 'start' }}"
+    then:
+      - action: !input notify_target
+        data:
+          message: clear_notification
+          data:
+            tag: "{{ tag_alert }}"
+        continue_on_error: true
 
-  ##################################################################
-  # 1️⃣  Handle the LOCK button – lock door, dismiss alert
-  ##################################################################
-  - choose:
-      - conditions:
-          - condition: template
-            value_template: "{{ trigger.id == 'lock_button' }}"
-        sequence:
-          - service: lock.lock
-            target: { entity_id: !input lock_entity }
-          - service: !input notify_target
-            data:
-              message: "clear_notification"
-              data:
-                tag: door_security_alert
-          - stop: "Button press handled"
-    default: []
+  - if:
+      - condition: trigger
+        id: end
+    then:
+      - action: !input notify_target
+        data:
+          message: clear_notification
+          data:
+            tag: "{{ tag_secure }}"
+        continue_on_error: true
+      - stop: The night is over
 
-  ##################################################################
-  # 2️⃣  End‑time trigger → just clear any alert and exit
-  ##################################################################
-  - choose:
-      - conditions:
-          - condition: template
-            value_template: "{{ trigger.id == 'window_end' }}"
-        sequence:
-          - service: !input notify_target
-            data:
-              message: "clear_notification"
-              data:
-                tag: door_security_alert
-          - stop: "End‑time cleanup"
-    default: []
+  - variables:
+      # What the phones show. After a restart only a problem is worth a message.
+      shown: "{{ 'secure' if reason in ['restart', 'change'] else 'nothing' }}"
+      seen: ""
 
-  ##################################################################
-  # 3️⃣  If door already secure → optional secure message, dismiss, exit
-  ##################################################################
-  - choose:
-      - conditions:
-          - condition: template
-            value_template: "{{ alert_message | trim == '' }}"
-        sequence:
-          - choose:
-              - conditions:
-                  - condition: template
-                    value_template: "{{ notify_when_secure }}"
-                sequence:
-                  - service: !input notify_target
+  - alias: Watch until the end
+    repeat:
+      while:
+        - or:
+            # Run by hand during the day: one message, then stop
+            - "{{ repeat.first and reason == 'start' }}"
+            - condition: time
+              after: !input time_start
+              before: !input time_end
+      sequence:
+        - wait_template: "{{ states(lock_entity) ~ '/' ~ states(door_sensor) != seen }}"
+        - alias: Wait while the lock moves or does not report
+          wait_template: >-
+            {{ states(lock_entity) in ['locked', 'unlocked', 'open', 'jammed']
+               and states(door_sensor) in ['on', 'off'] }}
+          timeout:
+            minutes: "{{ [unknown_delay, 5] | max if reason == 'restart' and repeat.first else unknown_delay }}"
+        - variables:
+            seen: "{{ states(lock_entity) ~ '/' ~ states(door_sensor) }}"
+        - variables:
+            status: >-
+              {{ {'locked/off': 'secure', 'locked/on': 'open',
+                  'unlocked/off': 'unlocked', 'open/off': 'unlocked', 'jammed/off': 'unlocked',
+                  'unlocked/on': 'open_unlocked', 'open/on': 'open_unlocked', 'jammed/on': 'open_unlocked'
+                 }.get(seen, 'unknown') }}
+        - if: "{{ status != shown }}"
+          then:
+            - variables:
+                shown: "{{ status }}"
+            - if: "{{ status == 'secure' }}"
+              then:
+                - action: !input notify_target
+                  data:
+                    message: clear_notification
                     data:
-                      title: "{{ all_secure_title }}"
-                      message: "{{ msg_secure }}"
+                      tag: "{{ tag_alert }}"
+                  continue_on_error: true
+                - if: "{{ notify_when_secure }}"
+                  then:
+                    - action: !input notify_target
                       data:
-                        tag: door_security_alert
-            default:
-              - service: !input notify_target
-                data:
-                  message: "clear_notification"
-                  data: 
-                    tag: door_security_alert
-          - stop: "Door already secure"
-    default: []
-
-  ##################################################################
-  # 4️⃣  Send alert (door not secure)
-  ##################################################################
-  - choose:
-      - conditions:
-          - condition: template
-            value_template: "{{ show_lock_btn }}"
-        sequence:
-          - service: !input notify_target
-            data:
-              title: "{{ alert_title }}"
-              message: "{{ alert_message | trim }}"
-              data:
-                tag: door_security_alert
-                persistent: true
-                actions:
-                  - action: LOCK_DOOR
-                    title: "{{ lock_btn_title }}"
-    default:
-      - service: !input notify_target
-        data:
-          title: "{{ alert_title }}"
-          message: "{{ alert_message | trim }}"
-          data:
-            tag: door_security_alert
-            persistent: true
-
-  ##################################################################
-  # 5️⃣  Wait until door is locked & closed
-  ##################################################################
-  - wait_for_trigger:
-      - platform: state
-        entity_id: !input lock_entity
-        to: "locked"
-      - platform: state
-        entity_id: !input door_sensor
-        to: "off"
-  - wait_template: "{{ is_state(lock_entity, 'locked') and is_state(door_sensor, 'off') }}"
-
-  ##################################################################
-  # 6️⃣  Clear alert; optionally send secure confirmation
-  ##################################################################
-  - choose:
-      - conditions:
-          - condition: template
-            value_template: "{{ notify_when_secure }}"
-        sequence:
-          - service: !input notify_target
-            data:
-              title: "{{ all_secure_title }}"
-              message: "{{ msg_secure }}"
-              data:
-                tag: door_security_alert
-    default:
-      - service: !input notify_target
-        data:
-          message: "clear_notification"
-          data:
-            tag: door_security_alert
-
-alias: Persistent Door Lock Alert
+                        title: "{{ title_secure }}"
+                        message: "{{ messages.secure }}"
+                        data:
+                          tag: "{{ tag_secure }}"
+                      continue_on_error: true
+              else:
+                - if: "{{ notify_when_secure }}"
+                  then:
+                    - action: !input notify_target
+                      data:
+                        message: clear_notification
+                        data:
+                          tag: "{{ tag_secure }}"
+                      continue_on_error: true
+                - action: !input notify_target
+                  data:
+                    title: "{{ title_alert }}"
+                    message: "{{ messages[status] }}"
+                    data: >-
+                      {{ dict({'tag': tag_alert, 'persistent': true},
+                              **({'actions': [{'action': 'LOCK_DOOR_' ~ lock_entity, 'title': button}]}
+                                 if status == 'unlocked' else {})) }}
+                  continue_on_error: true
