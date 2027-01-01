@@ -1,44 +1,55 @@
 blueprint:
-  name: Appliance notifications (v1.0.0)
-  description: Tracks appliance runtime, energy consumption, and cycles. Sends notifications for start, end, and service reminders.
-  domain: automation
+  name: Appliance notifications (v1.1.0)
+  description: >
+    Tells when a washing machine, a dryer or another appliance starts and when
+    it is finished, from the power at its plug. The notification can show how
+    long it ran, how much energy it used and how often it has run. After a
+    number of runs it can remind of maintenance, such as cleaning a filter,
+    until someone presses the button in the notification.
 
+
+    If the plug or Home Assistant is gone for a while, a start or an end in
+    that time is reported afterwards. The duration is then off by up to the
+    length of the gap.
+
+
+    **Needed:** a text helper of its own with a maximum length of 255. It
+    keeps the start of the run and the counters.
+  domain: automation
+  source_url: https://github.com/reniko/ha-blueprints/blob/main/appliance-notifications.yaml
+  homeassistant:
+    min_version: "2024.10.0"
   input:
-    ### POWER TRACKING ###
     power_tracking:
-      name: Power Tracking
-      description: Settings related to power tracking
-      collapsed: false
+      name: Devices
       input:
         power_sensor:
-          name: Power Sensor
-          description: Sensor tracking current power consumption (W)
+          name: Power sensor
+          description: Power right now in W. Start and end are found with it.
           selector:
             entity:
-              domain: sensor
-
-    ### HELPER ###
-    appliance_helpers:
-      name: Appliance helper
-      description: Appliance Helper
-      collapsed: false
-      input:
+              filter:
+                - domain: sensor
+        energy_sensor:
+          name: Energy sensor
+          description: Energy used in total in kWh. For the energy of one run.
+          selector:
+            entity:
+              filter:
+                - domain: sensor
         appliance_helper:
           name: Text helper
-          description: Text helper used as storage
+          description: Maximum length 255, used by this automation alone.
           selector:
             entity:
-              domain: input_text
+              filter:
+                - domain: input_text
 
-    ### THRESHOLDS AND DURATIONS ###
     thresholds:
-      name: Thresholds and Durations
-      description: Configurations for start and stop detection
-      collapsed: false
+      name: Start and end
       input:
         power_threshold_start:
-          name: Power Threshold (Start)
-          description: Power level (W) to trigger start event
+          name: Started above
           default: 10
           selector:
             number:
@@ -46,18 +57,16 @@ blueprint:
               max: 5000
               unit_of_measurement: W
         start_duration:
-          name: Start Duration
-          description: Time power must be above threshold to trigger start (minutes)
+          name: For at least
           default: 1.0
           selector:
             number:
               min: 0.1
               max: 5
               step: 0.1
-              unit_of_measurement: minutes
+              unit_of_measurement: min
         power_threshold_end:
-          name: Power Threshold (End)
-          description: Power level (W) to trigger end event
+          name: Finished below
           default: 10
           selector:
             number:
@@ -65,557 +74,357 @@ blueprint:
               max: 5000
               unit_of_measurement: W
         end_duration:
-          name: End Duration
-          description: Time power must be below threshold to trigger end (minutes)
+          name: For at least
+          description: >-
+            Raise it if the end is reported too early, for example while the
+            laundry soaks.
           default: 1.0
           selector:
             number:
               min: 0.1
               max: 5
               step: 0.1
-              unit_of_measurement: minutes
- 
-    ### NOTIFICATIONS ###
+              unit_of_measurement: min
+
     notifications:
       name: Notifications
-      description: Settings for notifications
-      collapsed: false
       input:
         notification_target:
-          name: Notification Target
-          description: Target for notifications (e.g. notify.notification_<group name>)
+          name: Notify action
+          description: For example notify.family.
           selector:
             text:
         notification_channel:
-          name: Notification Channel
-          description: Channel for notifications
+          name: Channel
+          description: Android notification channel.
           default: "appliance"
           selector:
             text:
         notification_tag:
-          name: Notification Tag
-          description: Tag for notifications
+          name: Tag
+          description: >-
+            With a tag of its own, "finished" replaces "started" on the phone.
           default: ""
           selector:
             text:
         notify_start:
-          name: Send Start Notification
-          description: Enable start notification
-          default: true
-          selector:
-            boolean: {}         
-        notification_title_start:
-          name: Start Notification Title
-          description: Title for start notification
-          default: "Appliance Started"
-          selector:
-            text:
-        notification_text_start:
-          name: Start Notification Text
-          description: Text for start notification
-          default: "The appliance has started"
-          selector:
-            text:
-        notify_end:
-          name: Send End Notification
-          description: Enable end notification
-          default: true
-          selector:
-            boolean: {}         
-        notification_title_end:
-          name: End Notification Title
-          description: Title for end notification
-          default: "Appliance Finished"
-          selector:
-            text:
-        notification_text_end:
-          name: End Notification Text
-          description: Text for end notification (will include additional info)
-          default: "The appliance has finished running"
-          selector:
-            text:
-
-    ### DURATION TRACKING ###
-    duration_tracking:
-      name: Duration Tracking
-      description: Track appliance run duration
-      collapsed: false
-      input:
-        track_duration:
-          name: Track duration
-          description: Enable tracking of the duration of the appiance run
+          name: Notify at the start
           default: true
           selector:
             boolean: {}
+        notification_title_start:
+          name: Title at the start
+          default: "Gerät läuft"
+          selector:
+            text:
+        notification_text_start:
+          name: Text at the start
+          default: "Das Gerät läuft jetzt"
+          selector:
+            text:
+        notify_end:
+          name: Notify at the end
+          default: true
+          selector:
+            boolean: {}
+        notification_title_end:
+          name: Title at the end
+          default: "Gerät fertig"
+          selector:
+            text:
+        notification_text_end:
+          name: Text at the end
+          default: "Das Gerät ist fertig"
+          selector:
+            text:
+
+    duration_tracking:
+      name: Duration
+      input:
         add_duration_tracking_to_end_notification:
-          name: Add duration tacking to end notification
-          description: Include duration in end notification
+          name: Show the duration at the end
           default: true
           selector:
             boolean: {}
         duration_notification_text:
-          name: Energy Notification Text
-          description: Text for duration in end notification. It is postfixed with "{{ duration }}"
-          default: "Duration: "
+          name: Text before the duration
+          default: "Dauer: "
           selector:
             text:
-    
-    ### ENERGY TRACKING ###
+
     energy_tracking:
-      name: Energy Tracking
-      description: Settings related to energy tracking
-      collapsed: false
+      name: Energy
       input:
         track_energy:
-          name: Track Energy consumption
-          description: Enable energy tracking
+          name: Measure the energy of a run
           default: true
           selector:
-            boolean: {}      
-        energy_sensor:
-          name: Energy Sensor
-          description: Sensor tracking the total consumed energy (kWh, up-counting)
-          selector:
-            entity:
-              domain: sensor  
+            boolean: {}
         add_energy_tracking_to_end_notification:
-          name: Add Energy tacking to end notification
-          description: Include consumed energy in end notification
+          name: Show the energy at the end
           default: true
           selector:
             boolean: {}
         energy_notification_text:
-          name: Energy Notification Text
-          description: Text for energy cosumtion end notification. It is postfixed with "{{ energy }} kWh"
-          default: "Energy consumed: "
+          name: Text before the energy
+          default: "Energieverbrauch: "
           selector:
             text:
 
-    ### CYCLE TRACKING ###
     cycle_tracking:
-      name: Cycle Tracking
-      description: Track appliance usage cycles
-      collapsed: false
+      name: Number of runs
       input:
         track_cycles:
-          name: Track Cycles
-          description: Enable tracking appliance cycles
+          name: Count the runs
+          description: The maintenance reminder needs this.
           default: true
           selector:
             boolean: {}
         add_cycle_tracking_to_end_notification:
-          name: Add cycle tacking to end notification
-          description: Include cycles in end notification
+          name: Show the number at the end
           default: true
           selector:
             boolean: {}
         cycle_notification_text:
-          name: Cycle Notification Text
-          description: Text for cycles in end notification. It is postfixed with "{{ cycles }}"
-          default: "Cycles: "
+          name: Text before the number
+          default: "Läufe: "
           selector:
             text:
-    
-    ### SERVICE REMINDER ###
+
     service_reminder:
-      name: Service Reminder
-      description: Reminders for service maintenance
-      collapsed: false
+      name: Maintenance reminder
       input:
-        track_service_reminder:
-          name: Track Service Reminder (track cycles need to be enabled, otherwise this will fail)
-          description: Enable service reminder after X cycles
+        notify_service_reminder:
+          name: Remind of maintenance
           default: true
           selector:
             boolean: {}
         service_threshold:
-          name: Service Threshold
-          description: Number of cycles before service reminder
+          name: After this many runs
+          description: Then after every run, until the button is pressed.
           default: 10
           selector:
             number:
               min: 1
               max: 1000
-        notify_service_reminder:
-          name: Send a service reminder notification
-          description: Include consumed energy in end notification
-          default: true
-          selector:
-            boolean: {}
         service_notification_tag:
-          name: Service Notification Tag
-          description: Tag for service notifications (should be different to notification_tag)
+          name: Tag
+          description: Different from the tag above.
           default: ""
           selector:
             text:
         service_notification_title:
-          name: Service Notification Title
-          description: Title for service reminder notification
-          default: "Service Reminder"
+          name: Title
+          default: "Wartung fällig"
           selector:
             text:
         service_notification_text:
-          name: Service Notification Text
-          description: Text for service reminder notification
-          default: "It's time to clean the filter"
+          name: Text
+          default: "Bitte den Filter reinigen"
           selector:
             text:
         service_notification_reset_action_title:
-          name: Service Notification Reset Action Title
-          description: Text for the action of the service reminder notification to reset the counter
-          default: "Reset"
+          name: Text on the button
+          default: "Erledigt"
           selector:
-            text:      
+            text:
         service_notification_reset_action_name:
-          name: Service Notification Reset Action Name
-          description: Name/id for the action of the service reminder notification to reset the counter. Must be unique per automation to prevent resetting the wrong counter
+          name: Name of the button
+          description: >-
+            Must be different in each automation, so that the button resets the
+            right counter.
           default: "RESET_APPLIANCE_SERVICE_COUNTER"
           selector:
-            text:                   
+            text:
+
+# One after the other, because every run reads and writes the helper
+mode: queued
+max: 10
+
 variables:
   power_sensor: !input power_sensor
-
-  appliance_helper: !input appliance_helper
-
-  notification_target: !input notification_target
-  notification_channel: !input notification_channel
-  notification_tag: !input notification_tag
-  notify_start: !input notify_start
-  notification_title_start: !input notification_title_start
-  notification_text_start: !input notification_text_start
-  notify_end: !input notify_end
-  notification_title_end: !input notification_title_end
-  notification_text_end: !input notification_text_end
-
-  track_duration: !input track_duration
-  add_duration_tracking_to_end_notification: !input add_duration_tracking_to_end_notification
-  duration_notification_text: !input duration_notification_text
-
-  track_energy: !input track_energy
   energy_sensor: !input energy_sensor
-  add_energy_tracking_to_end_notification: !input add_energy_tracking_to_end_notification
-  energy_notification_text: !input energy_notification_text
-
+  appliance_helper: !input appliance_helper
+  above: !input power_threshold_start
+  below: !input power_threshold_end
+  start_duration: !input start_duration
+  end_duration: !input end_duration
+  notification_target: !input notification_target
+  channel: !input notification_channel
+  tag: !input notification_tag
+  notify_start: !input notify_start
+  notify_end: !input notify_end
+  title_start: !input notification_title_start
+  text_start: !input notification_text_start
+  title_end: !input notification_title_end
+  text_end: !input notification_text_end
+  show_duration: !input add_duration_tracking_to_end_notification
+  text_duration: !input duration_notification_text
+  track_energy: !input track_energy
+  show_energy: !input add_energy_tracking_to_end_notification
+  text_energy: !input energy_notification_text
   track_cycles: !input track_cycles
-  add_cycle_tracking_to_end_notification: !input add_cycle_tracking_to_end_notification
-  cycle_notification_text: !input cycle_notification_text  
-
-  track_service_reminder: !input track_service_reminder
+  show_cycles: !input add_cycle_tracking_to_end_notification
+  text_cycles: !input cycle_notification_text
+  remind: !input notify_service_reminder
   service_threshold: !input service_threshold
-  notify_service_reminder: !input notify_service_reminder
-  service_notification_tag: !input service_notification_tag
-  service_notification_title: !input service_notification_title
-  service_notification_text: !input service_notification_text
-  service_notification_reset_action_title: !input service_notification_reset_action_title
-  service_notification_reset_action_name: !input service_notification_reset_action_name
+  service_tag: !input service_notification_tag
+  service_title: !input service_notification_title
+  service_text: !input service_notification_text
+  button_title: !input service_notification_reset_action_title
+  button_name: !input service_notification_reset_action_name
 
-trigger:
-  - platform: numeric_state
+triggers:
+  # Both also fire when the sensor comes back with such a value
+  - trigger: numeric_state
     entity_id: !input power_sensor
     above: !input power_threshold_start
     for:
       minutes: !input start_duration
-    id: start
-  - platform: numeric_state
+    id: power
+  - trigger: numeric_state
     entity_id: !input power_sensor
     below: !input power_threshold_end
     for:
       minutes: !input end_duration
-    id: end
-  - platform: event
+    id: power
+  # The waiting times above are lost then
+  - trigger: homeassistant
+    event: start
+    id: restart
+  - trigger: event
+    event_type: automation_reloaded
+    id: restart
+  - trigger: event
     event_type: mobile_app_notification_action
     event_data:
       action: !input service_notification_reset_action_name
-    id: "reset_counter"
-condition:
-  - condition: template
-    value_template: "{{ trigger.from_state.state not in ['unknown', 'unavailable'] }}"
-  - condition: template
-    value_template: "{{ trigger.to_state.state not in ['unknown', 'unavailable'] }}"
-  - condition: template
-    value_template: "{{ has_value(power_sensor) }}"
-  - condition: or
-    conditions:
-      # Allow if the trigger is NOT "start"
-      - condition: template
-        value_template: "{{ trigger.id is defined and trigger.id not in ['start'] }}"    
-      # OR allow if "end_time" is None (for "start" triggers)
-      - condition: template
-        value_template: >
-          {% if has_value(appliance_helper) and states(appliance_helper) | regex_match('^\{.*\}$') %}
-            {% set dict_var = states(appliance_helper) | from_json %}
-            {% if 'start_time' in dict_var and dict_var.start_time is none %}
-              {{ true }}
-            {% elif 'end_time' in dict_var %}
-              {{ not dict_var.end_time is none }}
-            {% else %}
-              {{ true }}  
-            {% endif %} 
-          {% else %}
-              {{ true }}   
-          {% endif %} 
+    id: reset
 
-mode: restart
+actions:
+  - alias: Read the helper
+    variables:
+      power: "{{ states(power_sensor) | float if is_number(states(power_sensor)) else none }}"
+      energy: "{{ states(energy_sensor) | float if is_number(states(energy_sensor)) else none }}"
+      memory: >-
+        {% set m = states(appliance_helper) %}
+        {{ dict({'start_time': none, 'end_time': none, 'start_energy': none, 'end_energy': none,
+                 'energy_consumed': none, 'cycles': 0, 'last_service': 0},
+                **(m | from_json if m | regex_match('^\{.*\}$') else {})) }}
+      # start_time is only set during a run
+      running: "{{ memory.start_time is not none and memory.end_time is none }}"
 
-action:
-  # Initially set helper, if needed
-  - service: input_text.set_value
-    target:
-      entity_id: "{{ appliance_helper }}"
-    data:
-      value: >-
-        {% set helper_json = '{}' %}
-        {% if has_value(appliance_helper) and states(appliance_helper) | regex_match('^\{.*\}$') %}
-            {% set helper_json = states(appliance_helper) %}
-        {% endif %}
-
-        {% set dict_var = helper_json | from_json %}
-        {% set dict_new = dict(dict_var, **{
-          'start_time':dict_var.start_time if 'start_time' in dict_var else (now() | as_datetime).isoformat(),
-          'end_time':dict_var.end_time if 'end_time' in dict_var and dict_var.end_time is not none else none,
-          'start_energy':dict_var.start_energy if 'start_energy' in dict_var else 0 | float,
-          'end_energy':dict_var.end_energy if 'end_energy' in dict_var and dict_var.end_energy is not none else none,
-          'energy_consumed':dict_var.energy_consumed if 'energy_consumed' in dict_var else none,
-          'cycles':dict_var.cycles if 'cycles' in dict_var else 0 | int,
-          'last_service':dict_var.last_service if 'last_service' in dict_var else 0 | int
-          })
-        %}
-        {{ dict_new | to_json }}
+  # A trigger only fires when the power crosses a threshold, not if it is
+  # already beyond it after a restart. Here it must stay there as long.
+  - if:
+      - condition: trigger
+        id: restart
+    then:
+      - wait_template: >-
+          {% set p = states(power_sensor) | float(none) %}
+          {{ p is none or (p >= below if running else p <= above) }}
+        timeout:
+          minutes: "{{ end_duration if running else start_duration }}"
+      - if: "{{ wait.completed }}"
+        then:
+          - stop: Nothing was missed, the triggers see the rest
 
   - choose:
-      # start event
-      - conditions:
+      - alias: Button pressed
+        conditions:
           - condition: trigger
-            id: start
+            id: reset
         sequence:
-          # track start time, reset end_time
-          - service: input_text.set_value
+          - action: input_text.set_value
             target:
               entity_id: "{{ appliance_helper }}"
             data:
-              value: >-
-                {% set dict_var = states(appliance_helper) | from_json %}
-                {% set dict_new = dict(dict_var, **{
-                  'start_time':(now() | as_datetime).isoformat(),
-                  'end_time':none,
-                  'start_energy':states(energy_sensor) | float(0),
-                  'end_energy':dict_var.end_energy,
-                  'energy_consumed':dict_var.energy_consumed,       
-                  'cycles':dict_var.cycles,
-                  'last_service':dict_var.last_service
-                  })
-                %}
-                {{ dict_new | to_json }}
-          # track start energy, reset end_energy
-          - if:
-              - condition: template
-                value_template: "{{ track_energy == true }}"
-            then:                
-              - service: input_text.set_value
-                target:
-                  entity_id: "{{ appliance_helper }}"
-                data:
-                  value: >-
-                    {% set dict_var = states(appliance_helper) | from_json %}
-                    {% set dict_new = dict(dict_var, **{
-                      'start_time':dict_var.start_time,
-                      'end_time':dict_var.end_time,
-                      'start_energy':dict_var.start_energy,
-                      'end_energy':none,
-                      'energy_consumed':dict_var.energy_consumed,
-                      'cycles':dict_var.cycles,
-                      'last_service':dict_var.last_service
-                      })
-                    %}
-                    {{ dict_new | to_json }}
-
-          # start notification
-          - if:
-              - condition: template
-                value_template: "{{ notify_start == true }}"
+              value: "{{ dict(memory, last_service=memory.cycles) | to_json }}"
+          - alias: Remove the reminder on the other phones as well
+            if: "{{ service_tag | length > 0 }}"
             then:
-              - service: "{{ notification_target }}"
+              - action: "{{ notification_target }}"
                 data:
-                  message: "{{ notification_text_start }}"
-                  title: "{{ notification_title_start }}"
+                  message: clear_notification
                   data:
-                    tag: "{{ notification_tag }}"
-                    sticky: false
-                    channel: "{{ notification_channel }}"
+                    tag: "{{ service_tag }}"
 
-      # end event
-      - conditions:
-          - condition: trigger
-            id: end
-          - condition: template
-            value_template: >-
-              {% set dict_var = states(appliance_helper) | from_json %}
-              {{ dict_var.start_time is not none }}
+      - alias: Started
+        conditions: "{{ not running and power is not none and power > above }}"
         sequence:
-          # save end_time
-          - service: input_text.set_value
+          - action: input_text.set_value
             target:
               entity_id: "{{ appliance_helper }}"
             data:
               value: >-
-                {% set dict_var = states(appliance_helper) | from_json %}
-                {% set dict_new = dict(dict_var, **{
-                  'start_time':dict_var.start_time,
-                  'end_time':(now() | as_datetime).isoformat(),
-                  'start_energy':dict_var.start_energy,
-                  'end_energy':dict_var.start_energy,
-                  'energy_consumed':dict_var.energy_consumed, 
-                  'cycles':(dict_var.cycles|int) + 1,
-                  'last_service':dict_var.last_service                      
-                  })
-                %}
-                {{ dict_new | to_json }}
-
-          # track end energy and consumed energy
-          - if:
-              - condition: template
-                value_template: "{{ track_energy == true }}"
-            then:                
-              - service: input_text.set_value
-                target:
-                  entity_id: "{{ appliance_helper }}"
-                data:
-                  value: >-
-                    {% set dict_var = states(appliance_helper) | from_json %}
-                    {% set dict_new = dict(dict_var, **{
-                      'start_time':dict_var.start_time,
-                      'end_time':dict_var.end_time,
-                      'start_energy':dict_var.start_energy,
-                      'end_energy':states(energy_sensor) | float(0),
-                      'energy_consumed':(states(energy_sensor) | float(0) - dict_var.start_energy | float(0))|float(0),  
-                      'cycles':(dict_var.cycles|int) + 1,
-                      'last_service':dict_var.last_service                      
-                      })
-                    %}
-                    {{ dict_new | to_json }}
-
-          # cycles + 1
-          - if:
-              - condition: template
-                value_template: "{{ track_cycles == true }}"
+                {{ dict(memory, start_time=now().isoformat(timespec='seconds'), end_time=none,
+                        start_energy=energy if track_energy else none,
+                        end_energy=none, energy_consumed=none) | to_json }}
+          - if: "{{ notify_start }}"
             then:
-              - service: input_text.set_value
-                target:
-                  entity_id: "{{ appliance_helper }}"
+              - action: "{{ notification_target }}"
                 data:
-                  value: >-
-                    {% set dict_var = states(appliance_helper) | from_json %}
-                    {% set dict_new = dict(dict_var, **{
-                      'start_time':dict_var.start_time,
-                      'end_time':dict_var.end_time,
-                      'start_energy':dict_var.start_energy,
-                      'end_energy':dict_var.end_energy,
-                      'energy_consumed':dict_var.energy_consumed,  
-                      'cycles':(dict_var.cycles|int) + 1,
-                      'last_service':dict_var.last_service                      
-                      })
-                    %}
-                    {{ dict_new | to_json }}
-          
-          # end notification
-          - if:
-              - condition: template
-                value_template: "{{ notify_end == true }}"
-            then:
-              - service: "{{ notification_target }}"
-                data:
-                  message: >
-                    {% set text = notification_text_end %}
-                    {% set dict_var = states(appliance_helper) | from_json %}
-                    
-                    {% if add_duration_tracking_to_end_notification == true %}
-                      {% if dict_var.start_time is not none and dict_var.end_time is not none %}
-                        {% set duration_seconds = (dict_var.end_time | as_datetime - dict_var.start_time | as_datetime).total_seconds() %}
-                        {% set hours = (duration_seconds // 3600) | int %}
-                        {% set minutes = ((duration_seconds % 3600) // 60) | int %}
-                        {% set seconds = (duration_seconds % 60) | int %}
-                        {% set duration = "%02d:%02d:%02d" | format(hours, minutes, seconds) | string %}
-                        {% set text = text + '\n' + duration_notification_text + duration %}
-                      {% else %}
-                        {% set text = text + '\n' + duration_notification_text + 'Unbekannt' %}
-                      {% endif %}
-                    {% endif %}
-
-                    {% if add_energy_tracking_to_end_notification == true %}
-                      {% set energy_consumed = dict_var.energy_consumed | float(0)| round(2) | string %}
-                      {% set text = text + '\n' + energy_notification_text + energy_consumed + ' kWh' %}
-                    {% endif %}
-
-                    {% if add_cycle_tracking_to_end_notification == true %}
-                      {% set cycles = dict_var.cycles | string %}
-                      {% set text = text + '\n' + cycle_notification_text + cycles%}
-                    {% endif %}
-
-                    {{ text }}
-                  title: "{{ notification_title_end }}"
+                  title: "{{ title_start }}"
+                  message: "{{ text_start }}"
                   data:
-                    tag: "{{ notification_tag }}"
+                    tag: "{{ tag }}"
                     sticky: false
-                    channel: "{{ notification_channel }}"
+                    channel: "{{ channel }}"
 
-          # reset start_time
-          - service: input_text.set_value
+      - alias: Finished
+        conditions: "{{ running and power is not none and power < below }}"
+        sequence:
+          - variables:
+              # Unknown without both values, or if the meter was reset meanwhile
+              consumed: >-
+                {{ (energy - memory.start_energy) | round(3)
+                   if track_energy and energy is not none and memory.start_energy is not none
+                      and energy >= memory.start_energy else none }}
+              cycles: "{{ memory.cycles | int(0) + (1 if track_cycles else 0) }}"
+              seconds: "{{ (now() - memory.start_time | as_datetime | as_local).total_seconds() | int }}"
+          - action: input_text.set_value
             target:
               entity_id: "{{ appliance_helper }}"
             data:
               value: >-
-                {% set dict_var = states(appliance_helper) | from_json %}
-                {% set dict_new = dict(dict_var, **{
-                  'start_time':none,
-                  'end_time':dict_var.end_time,
-                  'start_energy':dict_var.start_energy,
-                  'end_energy':dict_var.start_energy,
-                  'energy_consumed':dict_var.energy_consumed, 
-                  'cycles':(dict_var.cycles|int) + 1,
-                  'last_service':dict_var.last_service                      
-                  })
-                %}
-                {{ dict_new | to_json }}
-          # service reminder notification
-          - if:
-              - condition: template
-                value_template: >-
-                  {% set dict_var = states(appliance_helper) | from_json %}
-                  {{ notify_service_reminder == true and (dict_var.cycles|int >= dict_var.last_service|int + service_threshold|int) }}
+                {{ dict(memory, start_time=none, end_time=now().isoformat(timespec='seconds'),
+                        end_energy=energy if track_energy else none,
+                        energy_consumed=consumed, cycles=cycles) | to_json }}
+          - if: "{{ notify_end }}"
             then:
-              - service: "{{ notification_target }}"
+              - action: "{{ notification_target }}"
                 data:
-                  message: "{{ service_notification_text }}"
-
-                  title: "{{ service_notification_title }}"
+                  title: "{{ title_end }}"
+                  message: >-
+                    {% set ns = namespace(lines=[text_end]) %}
+                    {% if show_duration %}
+                      {% set ns.lines = ns.lines + [text_duration ~ '%02d:%02d:%02d'
+                         | format(seconds // 3600, seconds % 3600 // 60, seconds % 60)] %}
+                    {% endif %}
+                    {% if show_energy and consumed is not none %}
+                      {% set ns.lines = ns.lines + [text_energy ~ consumed | round(2) ~ ' kWh'] %}
+                    {% endif %}
+                    {% if show_cycles and track_cycles %}
+                      {% set ns.lines = ns.lines + [text_cycles ~ cycles] %}
+                    {% endif %}
+                    {{ ns.lines | join('\n') }}
                   data:
-                    tag: "{{ service_notification_tag }}"
+                    tag: "{{ tag }}"
                     sticky: false
-                    channel: "{{ notification_channel }}"
+                    channel: "{{ channel }}"
+                continue_on_error: true
+          - if: >-
+              {{ remind and track_cycles
+                 and cycles >= memory.last_service | int(0) + service_threshold | int }}
+            then:
+              - action: "{{ notification_target }}"
+                data:
+                  title: "{{ service_title }}"
+                  message: "{{ service_text }}"
+                  data:
+                    tag: "{{ service_tag }}"
+                    sticky: false
+                    channel: "{{ channel }}"
                     actions:
-                      - action: "{{ service_notification_reset_action_name }}"
-                        title: "{{ service_notification_reset_action_title }}"
-
-      # reset counter     
-      - conditions:
-          - condition: trigger
-            id: reset_counter
-        sequence:
-          # set last_service to current cycle
-          - service: input_text.set_value
-            target:
-              entity_id: "{{ appliance_helper }}"
-            data:
-              value: >-
-                {% set dict_var = states(appliance_helper) | from_json %}
-                {% set dict_new = dict(dict_var, **{
-                  'start_time':dict_var.start_time,
-                  'end_time':dict_var.end_time,
-                  'start_energy':dict_var.start_energy,
-                  'end_energy':dict_var.end_energy,
-                  'energy_consumed':dict_var.energy_consumed, 
-                  'cycles':dict_var.cycles,
-                  'last_service':dict_var.cycles                      
-                  })
-                %}
-                {{ dict_new | to_json }}                    
+                      - action: "{{ button_name }}"
+                        title: "{{ button_title }}"
