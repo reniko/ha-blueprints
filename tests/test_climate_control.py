@@ -322,10 +322,11 @@ async def test_notification_only_on_change(ha):
     await now(ha)
     assert len(ha.sent) == 1
     data = ha.sent[0].data
-    assert data["title"] == "Climate Control: HEAT"
+    assert data["title"] == "Climate Control: heizt"
     assert data["data"] == {"tag": "climate-control-automation.x"}
     assert data["message"] == (
-        "too cold, before: unknown. Inside 8.0 °C, outside 2.0 °C, forecast 3.0 °C"
+        "Zu kalt, heizt auch ohne PV-Überschuss.\n"
+        "Innen 8,0 °C, außen 2,0 °C, heute max. 3,0 °C, PV ?"
     )
 
 
@@ -342,3 +343,64 @@ async def test_without_helper_and_notification(ha):
     assert ha.st(HEATER) == "on"
     assert len(ha.sent) == 0
     assert ha.log[0].data["entity_id"] == AC
+
+
+NO_AC = {"climate_can_cool": False, "climate_can_heat": False}
+
+
+@pytest.mark.parametrize(
+    ("values", "inputs", "title", "text"),
+    [
+        ((22, 22, 22, "off"), {}, "aus", "Temperatur passt"),
+        ((22, 22, 22, "on"), {}, "aus", "Temperatur passt"),
+        (("unavailable", 22, 22, "on"), {}, "aus", "Innentemperatur fehlt"),
+        ((8, 2, 3, "off"), {}, "heizt", "Zu kalt, heizt auch ohne"),
+        ((8, 20, 20, "off"), {}, "lüftet", "Zu kalt, draußen ist es wärmer"),
+        ((31, 35, 36, "off"), {}, "kühlt", "Zu warm, kühlt auch ohne"),
+        ((31, 20, 30, "off"), {}, "lüftet", "Zu warm, draußen ist es kühler"),
+        ((15, 10, 12, "on"), {}, "heizt", "Kühl und PV-Überschuss"),
+        ((15, 10, 12, "off"), {}, "aus", "Kein PV-Überschuss, deshalb kein vorsorgliches H"),
+        ((29, 32, 33, "on"), {}, "kühlt", "Warm und PV-Überschuss"),
+        ((29, 32, 33, "off"), {}, "aus", "Kein PV-Überschuss, deshalb kein vorsorgliches K"),
+        ((22, 5, 6, "on"), {}, "heizt", "Kalter Tag und PV-Überschuss"),
+        ((22, 5, 6, "off"), {}, "aus", "Kein PV-Überschuss, deshalb kein vorsorgliches H"),
+        ((24, 29, 33, "on"), {}, "kühlt", "Heißer Tag und PV-Überschuss"),
+        ((24, 29, 33, "off"), {}, "aus", "Kein PV-Überschuss, deshalb kein vorsorgliches K"),
+        ((31, 35, 36, "off"), NO_AC, "lüftet", "Kühlen wäre sinnvoll"),
+        ((8, 2, 3, "off"), {**NO_AC, "heater_switch": []}, "aus", "Heizen wäre sinnvoll"),
+        ((31, 20, 30, "off"), {"climate_entity": []}, "aus", "Lüften wäre sinnvoll"),
+    ],
+)
+async def test_texts(ha, values, inputs, title, text):
+    await start(ha, *values, **inputs)
+    if not ha.sent:
+        await ha.go(150)  # It waits for the missing reading
+    assert ha.sent[0].data["title"] == f"Climate Control: {title}"
+    assert ha.sent[0].data["message"].startswith(text)
+    assert ha.log[0].data["message"].startswith(f"{title}: {text}")
+
+
+async def test_text_when_the_pv_energy_is_gone(ha):
+    await start(ha, 18.5, 5.4, 6.1, "on", pv_surplus_sensor=["sensor.power"])
+    assert result(ha) == HEAT
+    await ha.set(PV, "off")
+    await ha.set("sensor.power", "4.4")
+    await now(ha)
+    assert result(ha) == OFF
+    assert len(ha.sent) == 2
+    assert ha.sent[1].data["title"] == "Climate Control: heizt nicht mehr"
+    assert ha.sent[1].data["message"] == (
+        "Kein PV-Überschuss, deshalb kein vorsorgliches Heizen.\n"
+        "Innen 18,5 °C, außen 5,4 °C, heute max. 6,1 °C, PV 4 W"
+    )
+    # Dismissed or not: nothing new as long as the mode stays
+    await ha.set(IN, "17")
+    await now(ha)
+    await now(ha)
+    assert len(ha.sent) == 2
+
+
+async def test_a_broken_text_does_not_stop_the_devices(ha):
+    broken = "{{ 1 / 0 }}"
+    await start(ha, 8, 2, 3, text_readings=broken, text_too_cold=broken)
+    assert result(ha) == HEAT
