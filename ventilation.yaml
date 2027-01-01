@@ -1,316 +1,305 @@
-# Ventilation (v1.0.0)
-# -----------------------------------------------------------------
-# Calculates whether window ventilation is recommended for a single room.
-# - Core checks: ΔT (with open/close hysteresis) & ΔTaupunkt
-# - Optional: Enthalpy comparison
-# - Forecast strategy «Overheat‑Bypass»:  
-#   * Wenn Raum überhitzt (Temp_in > comfort + margin) → nur Night‑Low < Temp_in‑1 K nötig  
-#   * Sonst zusätzlich: (Peak12h oder PeakTomorrow) > comfort + 1 K  
-# - Optionales Zeitfenster pro Raum  
-# - Flapping‑Schutz durch Temperatur‑Hysterese & 5‑min state‑delay  
-# - Debug‑Log via logbook.log
-# -----------------------------------------------------------------
 blueprint:
-  name: Ventilation (v1.0.0)
+  name: Ventilation (v1.1.0)
   description: >
-    Recommends opening / closing windows for passive cooling per room,
-    using temperature & dew‑point deltas with hysteresis, forecast‑based
-    pre‑cooling (Overheat‑Bypass strategy) and optional time windows. A
-    boolean helper reflects the recommendation and can trigger mobile
-    notifications.
+    Tells whether it is worth opening the windows of a room to cool it. A
+    helper shows the result, a notification is optional.
+
+
+    **Ventilate if all of this is true:**
+
+
+    - It is cooler outside by more than the minimum difference. Once it is
+      recommended, the smaller difference to close counts.
+
+    - The air outside is drier (dew point, and enthalpy if given).
+
+    - It gets cool enough in the next hours, and either the room is too warm
+      already or a hot day is ahead. Without the forecast low this is skipped.
+
+    - The heating is off and the time of the day fits.
+
+
+    If a needed reading is missing, it does not recommend to ventilate.
   domain: automation
   source_url: https://github.com/reniko/ha-blueprints/blob/main/ventilation.yaml
-
+  homeassistant:
+    min_version: "2024.10.0"
   input:
-    # --- Room & Devices -------------------------------------------------
     room_slug:
-      name: Room slug
+      name: Name of the room
       selector:
         text:
-
     temp_in:
       name: Temperature inside
       selector:
         entity:
-          domain: sensor
-          device_class: temperature
+          filter:
+            - domain: sensor
+              device_class: temperature
     temp_out:
       name: Temperature outside
       selector:
         entity:
-          domain: sensor
-          device_class: temperature
+          filter:
+            - domain: sensor
+              device_class: temperature
     dew_in:
-      name: Dewpoint inside
+      name: Dew point inside
       selector:
         entity:
-          domain: sensor
-          device_class: temperature
+          filter:
+            - domain: sensor
+              device_class: temperature
     dew_out:
-      name: Dewpoint outside
+      name: Dew point outside
       selector:
         entity:
-          domain: sensor
-          device_class: temperature
+          filter:
+            - domain: sensor
+              device_class: temperature
     enthalpy_in:
-      name: Enthalpy inside (optional)
+      name: Enthalpy inside
+      description: Optional, only together with the one outside.
       default: ""
       selector:
         entity:
-          domain: sensor
+          filter:
+            - domain: sensor
     enthalpy_out:
-      name: Enthalpy outside (optional)
+      name: Enthalpy outside
       default: ""
       selector:
         entity:
-          domain: sensor
+          filter:
+            - domain: sensor
     window_sensors:
-      name: Window contacts (not evaluated)
-      description: Reserved; the recommendation does not read this input.
+      name: Window contacts
+      description: >-
+        Optional. Only for the notifications: none to open a window if one is
+        open already, and none to close if all are closed. Leave it empty
+        unless every window of the room has a contact.
       default: []
       selector:
         entity:
-          domain: binary_sensor
-          device_class: window
+          filter:
+            - domain: binary_sensor
           multiple: true
 
-    # --- Helpers & thresholds ------------------------------------------
     min_delta_helper:
-      name: Min ΔT to open (input_number)
+      name: Minimum difference to open
+      description: Number helper in K.
       selector:
         entity:
-          domain: input_number
+          filter:
+            - domain: input_number
     hysteresis_helper:
-      name: ΔT to close (input_number)
+      name: Difference to close
+      description: Number helper in K, smaller than the one to open.
       selector:
         entity:
-          domain: input_number
+          filter:
+            - domain: input_number
     comfort_helper:
-      name: Comfort temperature (input_number)
+      name: Comfort temperature
+      description: Number helper in °C.
       selector:
         entity:
-          domain: input_number
+          filter:
+            - domain: input_number
     overheat_margin_helper:
-      name: Overheat margin (input_number)
+      name: Too warm above the comfort temperature by
+      description: Number helper in K.
       selector:
         entity:
-          domain: input_number
+          filter:
+            - domain: input_number
 
-    # --- Forecast sensors (optional) -----------------------------------
     forecast_low:
-      name: Forecast low next 6h
+      name: Forecast low of the next 6 hours
+      description: Optional. Empty means no look at the forecast at all.
       default: ""
       selector:
         entity:
-          domain: sensor
+          filter:
+            - domain: sensor
     forecast_high:
-      name: Forecast high next 12h
+      name: Forecast high of the next 12 hours
       default: ""
       selector:
         entity:
-          domain: sensor
+          filter:
+            - domain: sensor
     forecast_high_tomorrow:
-      name: Forecast high tomorrow
+      name: Forecast high of tomorrow
       default: ""
       selector:
         entity:
-          domain: sensor
+          filter:
+            - domain: sensor
 
-    # --- Heating state & outputs ---------------------------------------
     heating_active:
-      name: Heating active boolean
+      name: Heating is on
       selector:
         entity:
-          domain: input_boolean
+          filter:
+            - domain: input_boolean
     recommendation_boolean:
-      name: Recommendation boolean out
+      name: Helper for the result
+      description: On means ventilate.
       selector:
         entity:
-          domain: input_boolean
-    notify_group:
-      name: Notify group (optional)
-      default: ""
-      selector:
-        text:
+          filter:
+            - domain: input_boolean
 
-    # --- Time window & flags -------------------------------------------
     allow_night:
-      name: Allow night ventilation
+      name: At any time of the day
+      description: If off, only between the two times below.
       default: true
       selector:
         boolean:
     time_start:
-      name: Earliest ventilation time
+      name: Earliest time
       default: "06:00:00"
       selector:
         time:
     time_end:
-      name: Latest ventilation time
+      name: Latest time
       default: "22:00:00"
       selector:
         time:
+
+    notify_group:
+      name: Notify action
+      description: Optional, for example notify.family.
+      default: ""
+      selector:
+        text:
+    message_open:
+      name: Text to open the windows
+      description: "Placeholders: {room}, {difference}"
+      default: "💨 {room}: Lüften empfohlen – ΔT {difference} K"
+      selector:
+        text:
+    message_close:
+      name: Text to close the windows
+      description: "Placeholders: {room}, {difference}"
+      default: "🪟 {room}: Fenster schließen – ΔT {difference} K"
+      selector:
+        text:
     debug_log:
-      name: Debug log
+      name: Write every check to the logbook
       default: false
       selector:
         boolean:
 
-# ======================================================================
 mode: restart
 
 variables:
   room: !input room_slug
-
-  # helpers -------------------------------------------------------------
-  min_delta_helper_ent: !input min_delta_helper
-  hysteresis_helper_ent: !input hysteresis_helper
-  comfort_helper_ent: !input comfort_helper
-  oh_margin_helper_ent: !input overheat_margin_helper
-
-  min_delta: "{{ states(min_delta_helper_ent)|float(2) }}"
-  close_delta: "{{ states(hysteresis_helper_ent)|float(1) }}"
-  comfort_val: "{{ states(comfort_helper_ent)|float(25) }}"
-  over_margin: "{{ states(oh_margin_helper_ent)|float(1) }}"
-
-  # sensor entity ids ---------------------------------------------------
   temp_in_ent: !input temp_in
   temp_out_ent: !input temp_out
   dew_in_ent: !input dew_in
   dew_out_ent: !input dew_out
   enth_in_ent: !input enthalpy_in
   enth_out_ent: !input enthalpy_out
+  windows: !input window_sensors
+  min_delta_ent: !input min_delta_helper
+  close_delta_ent: !input hysteresis_helper
+  comfort_ent: !input comfort_helper
+  over_margin_ent: !input overheat_margin_helper
   f_low_ent: !input forecast_low
   f_high_ent: !input forecast_high
   f_high_tom_ent: !input forecast_high_tomorrow
   heat_ent: !input heating_active
   rec_bool_ent: !input recommendation_boolean
+  allow_night: !input allow_night
+  time_start: !input time_start
+  time_end: !input time_end
   notify_group: !input notify_group
+  message_open: !input message_open
+  message_close: !input message_close
   debug_log: !input debug_log
 
-  # sensor values numeric ----------------------------------------------
-  temp_in: "{{ states(temp_in_ent)|float(0) }}"
-  temp_out: "{{ states(temp_out_ent)|float(0) }}"
-  dew_in:   "{{ states(dew_in_ent)|float(0) }}"
-  dew_out:  "{{ states(dew_out_ent)|float(0) }}"
-  enth_in: "{{ states(enth_in_ent)|float(default=0) }}"
-  enth_out: "{{ states(enth_out_ent)|float(default=0) }}"
-  f_low: "{{ states(f_low_ent)|float(default=99) }}"
-  f_high: "{{ states(f_high_ent)|float(default=-99) }}"
-  f_high_tom: "{{ states(f_high_tom_ent)|float(default=-99) }}"
-  heating_on: "{{ is_state(heat_ent, 'on') }}"
+  temp_in: "{{ states(temp_in_ent) | float(0) }}"
+  comfort: "{{ states(comfort_ent) | float(25) }}"
+  delta_t: "{{ temp_in - states(temp_out_ent) | float(0) }}"
+  delta_dew: "{{ states(dew_in_ent) | float(0) - states(dew_out_ent) | float(0) }}"
+  was_recommended: "{{ is_state(rec_bool_ent, 'on') }}"
+  overheat: "{{ temp_in > comfort + states(over_margin_ent) | float(1) }}"
 
-  # delta & status ------------------------------------------------------
-  sensors_ok: >
-    {{ states(temp_in_ent) not in ['unavailable', 'unknown', 'none']
-       and states(temp_out_ent) not in ['unavailable', 'unknown', 'none']
-       and states(dew_in_ent) not in ['unavailable', 'unknown', 'none']
-       and states(dew_out_ent) not in ['unavailable', 'unknown', 'none'] }}
-  delta_t: "{{ temp_in - temp_out }}"
-  delta_dew: "{{ dew_in - dew_out }}"
-  overheat: "{{ temp_in > comfort_val + over_margin }}"
+  sensors_ok: >-
+    {{ [temp_in_ent, temp_out_ent, dew_in_ent, dew_out_ent]
+       | map('states') | reject('is_number') | list | count == 0 }}
+  temp_ok: >-
+    {{ delta_t > (states(close_delta_ent) | float(1) if was_recommended
+                  else states(min_delta_ent) | float(2)) }}
+  dew_ok: "{{ delta_dew > 0 }}"
+  enth_ok: >-
+    {{ not (enth_in_ent and enth_out_ent)
+       or (is_number(states(enth_in_ent)) and is_number(states(enth_out_ent))
+           and states(enth_out_ent) | float < states(enth_in_ent) | float) }}
+  forecast_ok: >-
+    {{ f_low_ent == ''
+       or (states(f_low_ent) | float(99) < temp_in - 1
+           and (overheat
+                or [states(f_high_ent) | float(-99), states(f_high_tom_ent) | float(-99)] | max
+                   > comfort + 1)) }}
+  timeframe_ok: "{{ allow_night or time_start <= now().strftime('%H:%M:%S') <= time_end }}"
+  should_vent: >-
+    {{ sensors_ok and temp_ok and dew_ok and enth_ok and forecast_ok
+       and timeframe_ok and not is_state(heat_ent, 'on') }}
 
-  # --- Forecast OK calculation (Overheat‑Bypass) -----------------------
-  forecast_ok: >
-    {% if f_low_ent == '' %}
-      true
-    {% else %}
-      {% set lo_cond = f_low < temp_in - 1 %}
-      {% if overheat %}
-        {{ lo_cond }}
-      {% else %}
-        {{ lo_cond and (max(f_high, f_high_tom) > comfort_val + 1) }}
-      {% endif %}
-    {% endif %}
-
-  # --- Time window check ----------------------------------------------
-  allow_night_flag: !input allow_night
-  time_start_val: !input time_start
-  time_end_val: !input time_end
-  timeframe_ok: >
-    {% if allow_night_flag %}
-      true
-    {% else %}
-      {% set t = now().strftime('%H:%M:%S') %}
-      {{ time_start_val <= t <= time_end_val }}
-    {% endif %}
-
-  # --- Temperature hysteresis -----------------------------------------
-  rec_state: "{{ states(rec_bool_ent) }}"
-  temp_ok: >
-    {% if rec_state == 'on' %}
-      {{ delta_t > close_delta }}
-    {% else %}
-      {{ delta_t > min_delta }}
-    {% endif %}
-
-  # --- Dewpoint check --------------------------------------------------
-  dew_ok: "{{ dew_out < dew_in }}"
-
-  # --- Enthalpy check (optional) --------------------------------------
-  enth_ok: >
-    {% if enth_in_ent and enth_out_ent %}
-      {{ enth_out < enth_in }}
-    {% else %} true {% endif %}
-
-  # --- Final recommendation -------------------------------------------
-  should_vent: "{{ sensors_ok and temp_ok and dew_ok and enth_ok and forecast_ok and not heating_on and timeframe_ok }}"
-
-trigger:
-  - platform: time_pattern
-    minutes: '/10'
-  - platform: state
+triggers:
+  - trigger: time_pattern
+    minutes: "/10"
+  - trigger: state
     entity_id:
       - !input temp_in
       - !input temp_out
       - !input dew_in
       - !input dew_out
       - !input heating_active
-    for: '00:05:00'
+    for:
+      minutes: 5
 
-condition: []
+conditions: []
 
-action:
-  - choose:
-      - conditions: "{{ should_vent }}"
-        sequence:
-          - service: homeassistant.turn_on
-            target:
-              entity_id: "{{ rec_bool_ent }}"
-          - if:
-              - condition: template
-                value_template: "{{ rec_state == 'off' and notify_group != '' }}"
-            then:
-              - service: "{{ notify_group }}"
-                data:
-                  message: "💨 {{ room }}: Lüften empfohlen – ΔT {{ delta_t|round(1) }} K"
-                  data:
-                    tag: "ventilation_{{ room }}"
-                    channel: ventilation
-      - conditions: "{{ not should_vent }}"
-        sequence:
-          - service: homeassistant.turn_off
-            target:
-              entity_id: "{{ rec_bool_ent }}"
-          - if:
-              - condition: template
-                value_template: "{{ rec_state == 'on' and notify_group != '' }}"
-            then:
-              - service: "{{ notify_group }}"
-                data:
-                  message: "🪟 {{ room }}: Fenster schließen – ΔT {{ delta_t|round(1) }} K"
-                  data:
-                    tag: "ventilation_{{ room }}"
-                    channel: ventilation
+actions:
+  - action: "input_boolean.turn_{{ 'on' if should_vent else 'off' }}"
+    target:
+      entity_id: !input recommendation_boolean
 
-  # Debug log -----------------------------------------------------------
-  - if: "{{ not debug_log }}"
-    then: []
-    else:
-      - service: logbook.log
+  - alias: Notify if the result changed
+    if: "{{ notify_group != '' and should_vent != was_recommended }}"
+    then:
+      # A contact that does not report counts as open only when it is time to close
+      - if: >-
+          {{ windows | count == 0
+             or (windows | select('is_state', 'on') | list | count == 0 if should_vent
+                 else windows | reject('is_state', 'off') | list | count > 0) }}
+        then:
+          - action: "{{ notify_group }}"
+            data:
+              message: >-
+                {{ (message_open if should_vent else message_close)
+                   | replace('{room}', room) | replace('{difference}', delta_t | round(1)) }}
+              data:
+                tag: "ventilation_{{ room }}"
+                channel: ventilation
+        else:
+          - action: "{{ notify_group }}"
+            data:
+              message: clear_notification
+              data:
+                tag: "ventilation_{{ room }}"
+
+  - if: "{{ debug_log }}"
+    then:
+      - action: logbook.log
         data:
           name: Ventilation Debug
-          entity_id: "{{ rec_bool_ent }}"
-          message: >
-            ΔT {{ delta_t|round(1) }} K | Δτ {{ delta_dew|round(1) }} K | overheat={{ overheat }} |
+          entity_id: !input recommendation_boolean
+          message: >-
+            ΔT {{ delta_t | round(1) }} K | Δτ {{ delta_dew | round(1) }} K | overheat={{ overheat }} |
             temp_ok={{ temp_ok }} dew_ok={{ dew_ok }} enth_ok={{ enth_ok }} forecast_ok={{ forecast_ok }} |
             timeframe_ok={{ timeframe_ok }} | result={{ should_vent }}
