@@ -1,5 +1,5 @@
 blueprint:
-  name: Battery monitor (v1.0.0)
+  name: Battery monitor (v1.1.0)
   description: >
     Checks all battery sensors once a day and notifies about batteries that
     are newly low and sensors that have stopped reporting. What has been
@@ -111,6 +111,42 @@ blueprint:
       selector:
         text: {}
 
+    texts:
+      name: Texts
+      collapsed: true
+      input:
+        title_one:
+          name: Title for one battery
+          default: "Batterie prüfen"
+          selector:
+            text: {}
+        title_many:
+          name: Title for several batteries
+          description: "Placeholder: {count}"
+          default: "{count} Batterien prüfen"
+          selector:
+            text: {}
+        text_low:
+          name: Text for low without a level
+          default: "schwach"
+          selector:
+            text: {}
+        text_offline:
+          name: Text for no data
+          default: "keine Daten"
+          selector:
+            text: {}
+        text_new:
+          name: Heading of the new ones
+          default: "Neu:"
+          selector:
+            text: {}
+        text_open:
+          name: Heading of those already reported
+          default: "Noch offen:"
+          selector:
+            text: {}
+
 mode: single
 
 triggers:
@@ -126,6 +162,12 @@ variables:
   reminder_day: !input reminder_day
   notify_services: !input notify_services
   channel: !input channel
+  title_one: !input title_one
+  title_many: !input title_many
+  text_low: !input text_low
+  text_offline: !input text_offline
+  text_new: !input text_new
+  text_open: !input text_open
   tag: "{{ this.entity_id | default('battery_monitor') }}"
   known: "{{ states(memory).split() if has_value(memory) else [] }}"
   # Per battery: c = code for the memory, t = text, s = open or keep.
@@ -154,10 +196,10 @@ variables:
       {% set text = '' %}
       {% if b.state in ['unavailable', 'unknown'] %}
         {% if (now() - b.last_changed).total_seconds() >= offline_hours * 3600 - 1 %}
-          {% set text = b.name ~ ': keine Daten' %}
+          {% set text = b.name ~ ': ' ~ text_offline %}
         {% endif %}
       {% elif binary and b.state == 'on' %}
-        {% set text = b.name ~ ': schwach' %}
+        {% set text = b.name ~ ': ' ~ text_low %}
       {% elif not binary and 0 <= level <= threshold %}
         {% set text = b.name ~ ': ' ~ level | round(0) | int ~ ' %' %}
       {% endif %}
@@ -192,11 +234,11 @@ actions:
                 - action: "{{ repeat.item }}"
                   data:
                     title: >-
-                      {{ 'Batterie prüfen' if open | count == 1
-                         else open | count ~ ' Batterien prüfen' }}
+                      {{ title_one if open | count == 1
+                         else title_many | replace('{count}', open | count) }}
                     message: >-
-                      {{ ((['Neu:'] if new and old else []) + new
-                          + (['Noch offen:'] if new and old else []) + old) | join('\n') }}
+                      {{ (([text_new] if new and old else []) + new
+                          + ([text_open] if new and old else []) + old) | join('\n') }}
                     data:
                       tag: "{{ tag }}"
                       channel: "{{ channel }}"

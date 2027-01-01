@@ -1,5 +1,5 @@
 blueprint:
-  name: Bathroom fan (v1.0.0)
+  name: Bathroom fan (v1.1.0)
   description: >
     Runs one bathroom fan for as long as there is at least one reason to:
     someone showers, the room is occupied (optional) or a switch asks for it
@@ -268,6 +268,37 @@ blueprint:
           selector:
             text: {}
 
+    texts:
+      name: Texts of the problems
+      collapsed: true
+      input:
+        text_humid:
+          name: Still too humid
+          description: "Placeholder: {minutes}"
+          default: "Nach {minutes} min immer noch zu feucht"
+          selector:
+            text: {}
+        text_no_humidity:
+          name: No humidity at the end of a run
+          default: "Feuchtesensor liefert keine Werte"
+          selector:
+            text: {}
+        text_no_humidity_hour:
+          name: No humidity for an hour
+          default: "Feuchtesensor liefert seit einer Stunde keine Werte"
+          selector:
+            text: {}
+        text_fan_on:
+          name: Fan unavailable, should turn on
+          default: "Lüfter nicht erreichbar, sollte angehen"
+          selector:
+            text: {}
+        text_fan_off:
+          name: Fan unavailable, should turn off
+          default: "Lüfter nicht erreichbar, sollte ausgehen"
+          selector:
+            text: {}
+
 # One run lasts from the first reason until the last one has ended. It keeps
 # its state in "s" and decides anew on every change and at every deadline.
 mode: single
@@ -329,6 +360,11 @@ variables:
   notify_level: !input notify_level
   notify_services: !input notify_services
   channel: !input channel
+  text_humid: !input text_humid
+  text_no_humidity: !input text_no_humidity
+  text_no_humidity_hour: !input text_no_humidity_hour
+  text_fan_on: !input text_fan_on
+  text_fan_off: !input text_fan_off
   t: "{{ trigger.id | default('start') }}"
   title: "{{ this.attributes.friendly_name | default('Bathroom fan') }}"
 
@@ -445,8 +481,8 @@ actions:
                   {%- set n.shower = false -%}
                   {%- set n.ev = n.ev + ['Höchstlaufzeit erreicht'] -%}
                   {%- if is_high -%}
-                    {%- set n.prob = n.prob + ['Nach ' ~ shower_max | round(0)
-                          ~ ' min immer noch zu feucht'] -%}
+                    {%- set n.prob = n.prob + [text_humid
+                          | replace('{minutes}', shower_max | round(0))] -%}
                   {%- endif -%}
                 {%- elif min_done and hum is not none and hum <= dry and rate < 0.2 -%}
                   {%- set n.shower = false -%}
@@ -457,20 +493,19 @@ actions:
                   {%- set n.ev = n.ev + ['Nachlauf zu Ende'] -%}
                 {%- endif -%}
                 {%- if not n.shower and hum is none -%}
-                  {%- set n.prob = n.prob + ['Feuchtesensor liefert keine Werte'] -%}
+                  {%- set n.prob = n.prob + [text_no_humidity] -%}
                 {%- endif -%}
               {%- endif -%}
 
               {#- Result -#}
               {%- if s.first and t == 'sensor' -%}
-                {%- set n.prob = n.prob + ['Feuchtesensor liefert seit einer Stunde keine Werte'] -%}
+                {%- set n.prob = n.prob + [text_no_humidity_hour] -%}
               {%- endif -%}
               {%- set want = n.shower or n.occ or man -%}
               {%- if want != s.want -%}
                 {%- set n.ev = n.ev + ['Lüfter ' ~ ('an' if want else 'aus')] -%}
                 {%- if states(fan) in ['unavailable', 'unknown'] -%}
-                  {%- set n.prob = n.prob + ['Lüfter nicht erreichbar, sollte '
-                        ~ ('an' if want else 'aus') ~ 'gehen'] -%}
+                  {%- set n.prob = n.prob + [text_fan_on if want else text_fan_off] -%}
                 {%- endif -%}
               {%- endif -%}
 

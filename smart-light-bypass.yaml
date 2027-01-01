@@ -1,5 +1,5 @@
 blueprint:
-  name: Smart light bypass (v1.3.0)
+  name: Smart light bypass (v1.3.1)
   description: >
     Turns the light on/off based on motion and ambient light. Includes a
     physical bypass switch (e.g. Shelly Input) with an optional auto-off timer.
@@ -10,18 +10,22 @@ blueprint:
     auto-off time, when Home Assistant starts.
   domain: automation
   source_url: https://github.com/reniko/ha-blueprints/blob/main/smart-light-bypass.yaml
+  homeassistant:
+    min_version: "2024.10.0"
   input:
     motion_sensor:
       name: Motion Sensor (or Group)
       selector:
         entity:
-          domain: binary_sensor
-          device_class: occupancy
+          filter:
+            - domain: binary_sensor
+              device_class: occupancy
     target_light:
       name: Target Light
       selector:
         entity:
-          domain: light
+          filter:
+            - domain: light
     time_delay_seconds:
       name: Turn-off Delay (Seconds)
       description: How long should the light stay on after the LAST motion was detected?
@@ -35,8 +39,9 @@ blueprint:
       name: Illuminance Sensor (Lux)
       selector:
         entity:
-          domain: sensor
-          device_class: illuminance
+          filter:
+            - domain: sensor
+              device_class: illuminance
     illuminance_cutoff:
       name: Illuminance Threshold
       description: Below which lux value should the light turn on?
@@ -51,10 +56,11 @@ blueprint:
       description: e.g. the Shelly Input (binary_sensor). If this is 'on', motion is ignored.
       selector:
         entity:
-          domain:
-            - binary_sensor
-            - switch
-            - input_boolean
+          filter:
+            - domain:
+                - binary_sensor
+                - switch
+                - input_boolean
     bypass_auto_off_minutes:
       name: Bypass Auto-Off (Minutes)
       description: After how many minutes should the bypass (always-on mode) expire? Afterwards motion controls the light again, even if the switch is still on. (0 = never)
@@ -83,15 +89,15 @@ variables:
 trigger_variables:
   auto_off_trig: !input bypass_auto_off_minutes
 
-trigger:
+triggers:
   # 1. Motion detected
-  - platform: state
+  - trigger: state
     entity_id: !input motion_sensor
     to: 'on'
     id: 'motion_on'
 
   # 2. No more motion (for the configured delay)
-  - platform: state
+  - trigger: state
     entity_id: !input motion_sensor
     to: 'off'
     for:
@@ -99,13 +105,13 @@ trigger:
     id: 'motion_off'
 
   # 3. Physical switch turned on (Bypass On)
-  - platform: state
+  - trigger: state
     entity_id: !input bypass_switch
     to: 'on'
     id: 'bypass_on'
 
   # 4. Physical switch turned off (Bypass Off)
-  - platform: state
+  - trigger: state
     entity_id: !input bypass_switch
     to: 'off'
     id: 'bypass_off'
@@ -113,7 +119,7 @@ trigger:
   # 5. Bypass on for the auto-off time (a trigger, so a motion run cannot cancel it).
   #    With 0 (never) it must not fire together with bypass_on: mode restart would
   #    cancel that run, so it waits practically forever instead.
-  - platform: state
+  - trigger: state
     entity_id: !input bypass_switch
     to: 'on'
     for:
@@ -121,7 +127,7 @@ trigger:
     id: 'bypass_expired'
 
   # 6. Light turned off elsewhere. The two seconds skip a short false report.
-  - platform: state
+  - trigger: state
     entity_id: !input target_light
     from: 'on'
     to: 'off'
@@ -130,7 +136,7 @@ trigger:
     id: 'light_off'
 
   # 7. A restart loses the running auto-off time
-  - platform: homeassistant
+  - trigger: homeassistant
     event: start
     id: 'ha_start'
 
@@ -138,7 +144,7 @@ trigger:
 # run (mode restart). They only concern a helper that is on. The helper must have
 # been on before the light went off: otherwise it was just switched on and the
 # light has not reported back yet.
-condition:
+conditions:
   - condition: template
     value_template: >
       {{ trigger.id not in ['light_off', 'ha_start']
@@ -147,22 +153,18 @@ condition:
              and (auto_off_min | float(0) > 0 if trigger.id == 'ha_start'
                   else states[bypass_entity].last_changed < trigger.to_state.last_changed)) }}
 
-action:
+actions:
   - choose:
-      # ==========================================
-      # SCENARIO A: MANUAL SWITCH IS TURNED ON
-      # ==========================================
+      # Manual switch is turned on
       - conditions:
           - condition: trigger
             id: 'bypass_on'
         sequence:
-          - service: light.turn_on
+          - action: light.turn_on
             target:
               entity_id: !input target_light
 
-      # ==========================================
-      # SCENARIO E: BYPASS AUTO-OFF TIME REACHED
-      # ==========================================
+      # Bypass auto-off time reached
       # A helper is turned off too, so that it shows the real state. That
       # triggers bypass_off, which turns the light off unless there is motion.
       # The same applies when the light was turned off elsewhere or HA started.
@@ -172,7 +174,7 @@ action:
               - 'light_off'
               - 'ha_start'
         sequence:
-          - service: input_boolean.turn_off
+          - action: input_boolean.turn_off
             target:
               entity_id: "{{ bypass_entity }}"
 
@@ -182,7 +184,7 @@ action:
           - condition: template
             value_template: "{{ auto_off_min | float(0) > 0 and bypass_entity.startswith('input_boolean.') }}"
         sequence:
-          - service: input_boolean.turn_off
+          - action: input_boolean.turn_off
             target:
               entity_id: "{{ bypass_entity }}"
 
@@ -197,13 +199,11 @@ action:
             entity_id: !input motion_sensor
             state: 'off'
         sequence:
-          - service: light.turn_off
+          - action: light.turn_off
             target:
               entity_id: !input target_light
 
-      # ==========================================
-      # SCENARIO B: MANUAL SWITCH IS TURNED OFF
-      # ==========================================
+      # Manual switch is turned off
       - conditions:
           - condition: trigger
             id: 'bypass_off'
@@ -218,13 +218,11 @@ action:
                   # Motion still present -> keep light on
                   - delay: 0
             default:
-              - service: light.turn_off
+              - action: light.turn_off
                 target:
                   entity_id: !input target_light
 
-      # ==========================================
-      # SCENARIO C: MOTION IS DETECTED
-      # ==========================================
+      # Motion is detected
       - conditions:
           - condition: trigger
             id: 'motion_on'
@@ -237,13 +235,11 @@ action:
               {{ states(lux_sensor) | float(2000) < lux_threshold | float
                  or is_state(light_entity, 'on') }}
         sequence:
-          - service: light.turn_on
+          - action: light.turn_on
             target:
               entity_id: !input target_light
 
-      # ==========================================
-      # SCENARIO D: MOTION HAS ENDED (TIME DELAY)
-      # ==========================================
+      # Motion has ended (time delay)
       - conditions:
           - condition: trigger
             id: 'motion_off'
@@ -251,6 +247,6 @@ action:
           - condition: template
             value_template: "{{ not bypass_active }}"
         sequence:
-          - service: light.turn_off
+          - action: light.turn_off
             target:
               entity_id: !input target_light
