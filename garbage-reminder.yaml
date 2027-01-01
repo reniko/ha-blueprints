@@ -1,5 +1,5 @@
 blueprint:
-  name: Garbage reminder (v1.0.1)
+  name: Garbage reminder (v1.0.2)
   description: >
     Reminds of the garbage collection at a fixed time, one or more days ahead,
     and names what is collected.
@@ -8,65 +8,79 @@ blueprint:
   homeassistant:
     min_version: "2024.10.0"
   input:
-    reminder_time:
-      name: Reminder time
-      description: On the day of the collection minus the day offset.
-      default: '18:00:00'
-      selector:
-        time: {}
-    day_offset:
-      name: Day offset
-      description: How many days ahead (1 = the evening before, 0 = the same day).
-      default: 1
-      selector:
-        number:
-          min: 0
-          max: 14
-          mode: box
-    reminder_title:
-      name: Reminder title
-      default: Müllerinnerung
-    reminder_message:
-      name: Reminder message
-      description: The names of the sensors that are due are added at the end.
-      default: 'Morgen wird abgeholt: '
+    collection:
+      name: Collection
+      input:
+        garbage_sensors:
+          name: Garbage sensors
+          description: Sensors with the days until the collection as an attribute.
+          selector:
+            entity:
+              filter:
+                - domain:
+                    - sensor
+              multiple: true
+        garbage_sensor_days_attr:
+          name: Days-to attribute
+          description: Attribute with the days until the collection.
+          default: daysTo
 
-    notify_entities:
-      name: Notify entities
-      description: >-
-        Notify entities, e.g. those of the SMTP integration.
-      default: []
-      selector:
-        entity:
-          filter:
-            - domain:
-                - notify
-          multiple: true
+    notifications:
+      name: Notifications
+      description: At least one of the two.
+      input:
+        notify_entities:
+          name: Notify entities
+          description: >-
+            Notify entities, e.g. those of the SMTP integration.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain:
+                    - notify
+              multiple: true
+        notify_services:
+          name: Notify services
+          description: >-
+            Notify services without an entity, e.g. a YAML notify group. Full
+            service name including "notify.".
+          default: []
+          selector:
+            text:
+              multiple: true
 
-    notify_services:
-      name: Notify services
-      description: >-
-        Notify services without an entity, e.g. a YAML notify group. Full
-        service name including "notify.".
-      default: []
-      selector:
-        text:
-          multiple: true
+    time:
+      name: Time
+      collapsed: true
+      input:
+        reminder_time:
+          name: Reminder time
+          description: On the day of the collection minus the day offset.
+          default: '18:00:00'
+          selector:
+            time: {}
+        day_offset:
+          name: Day offset
+          description: How many days ahead (1 = the evening before, 0 = the same day).
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 14
+              mode: box
 
-    garbage_sensors:
-      name: Garbage sensors
-      description: Sensors with the days until the collection as an attribute.
-      selector:
-        entity:
-          filter:
-            - domain:
-                - sensor
-          multiple: true
-
-    garbage_sensor_days_attr:
-      name: Days-to attribute
-      description: Attribute with the days until the collection.
-      default: daysTo
+    texts:
+      name: Texts
+      collapsed: true
+      input:
+        reminder_title:
+          name: Reminder title
+          default: Müllerinnerung
+        reminder_message:
+          name: Reminder message
+          description: The names of the sensors that are due are added at the end.
+          default: 'Morgen wird abgeholt: '
 
 mode: single
 

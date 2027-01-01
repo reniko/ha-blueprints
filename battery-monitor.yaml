@@ -1,5 +1,5 @@
 blueprint:
-  name: Battery monitor (v1.1.0)
+  name: Battery monitor (v1.1.1)
   description: >
     Checks all battery sensors once a day and notifies about batteries that
     are newly low and sensors that have stopped reporting. What has been
@@ -28,88 +28,96 @@ blueprint:
   homeassistant:
     min_version: "2025.10.0"
   input:
-    memory:
-      name: Memory
-      description: Text helper that only this automation uses. Maximum length 255.
-      selector:
-        entity:
-          filter:
-            - domain: input_text
-    exclude_label:
-      name: Exclude label
-      description: Entities and devices with one of these labels are left out.
-      default: []
-      selector:
-        label:
-          multiple: true
-    check_time:
-      name: Time
-      description: Time of the daily check.
-      default: "20:00:00"
-      selector:
-        time: {}
-    threshold:
-      name: Low at
-      description: >-
-        At or below this level a battery is low. It counts as fixed when it is
-        more than 5 points above.
-      default: 20
-      selector:
-        number:
-          min: 1
-          max: 90
-          step: 1
-          unit_of_measurement: "%"
-          mode: slider
-    offline_hours:
-      name: Gone after
-      description: A sensor without values for this long is reported.
-      default: 24
-      selector:
-        number:
-          min: 1
-          max: 168
-          step: 1
-          unit_of_measurement: "h"
-          mode: slider
-    reminder_day:
-      name: Weekly reminder
-      description: On this day everything that is still open is reported.
-      default: "7"
-      selector:
-        select:
-          mode: dropdown
-          options:
-            - label: Never
-              value: "0"
-            - label: Monday
-              value: "1"
-            - label: Tuesday
-              value: "2"
-            - label: Wednesday
-              value: "3"
-            - label: Thursday
-              value: "4"
-            - label: Friday
-              value: "5"
-            - label: Saturday
-              value: "6"
-            - label: Sunday
-              value: "7"
-    notify_services:
-      name: Notify services
-      description: >-
-        Full service names, e.g. notify.mobile_app_pixel or a notify group of
-        those.
-      selector:
-        text:
-          multiple: true
-    channel:
-      name: Channel
-      description: Android notification channel.
-      default: Battery
-      selector:
-        text: {}
+    notifications:
+      name: Notifications and memory
+      input:
+        notify_services:
+          name: Notify services
+          description: >-
+            Full service names, e.g. notify.mobile_app_pixel or a notify group of
+            those.
+          selector:
+            text:
+              multiple: true
+        channel:
+          name: Channel
+          description: Android notification channel.
+          default: Battery
+          selector:
+            text: {}
+        memory:
+          name: Memory
+          description: Text helper that only this automation uses. Maximum length 255.
+          selector:
+            entity:
+              filter:
+                - domain: input_text
+
+    checks:
+      name: What is checked and when
+      collapsed: true
+      input:
+        exclude_label:
+          name: Exclude label
+          description: Entities and devices with one of these labels are left out.
+          default: []
+          selector:
+            label:
+              multiple: true
+        threshold:
+          name: Low at
+          description: >-
+            At or below this level a battery is low. It counts as fixed when it is
+            more than 5 points above.
+          default: 20
+          selector:
+            number:
+              min: 1
+              max: 90
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        offline_hours:
+          name: Gone after
+          description: A sensor without values for this long is reported.
+          default: 24
+          selector:
+            number:
+              min: 1
+              max: 168
+              step: 1
+              unit_of_measurement: "h"
+              mode: slider
+        check_time:
+          name: Time
+          description: Time of the daily check.
+          default: "20:00:00"
+          selector:
+            time: {}
+        reminder_day:
+          name: Weekly reminder
+          description: On this day everything that is still open is reported.
+          default: "7"
+          selector:
+            select:
+              mode: dropdown
+              options:
+                - label: Never
+                  value: "0"
+                - label: Monday
+                  value: "1"
+                - label: Tuesday
+                  value: "2"
+                - label: Wednesday
+                  value: "3"
+                - label: Thursday
+                  value: "4"
+                - label: Friday
+                  value: "5"
+                - label: Saturday
+                  value: "6"
+                - label: Sunday
+                  value: "7"
 
     texts:
       name: Texts

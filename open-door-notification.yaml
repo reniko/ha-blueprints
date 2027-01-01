@@ -1,5 +1,5 @@
 blueprint:
-  name: Open door notification (v2.4.0)
+  name: Open door notification (v2.4.1)
   description: >
     Tells in the evening whether a door is closed and locked, and watches it
     through the night.
@@ -23,92 +23,104 @@ blueprint:
     # From here on a variable set inside a loop is kept for the next round
     min_version: "2025.4.0"
   input:
-    lock_entity:
-      name: Lock
-      selector:
-        entity:
-          filter:
-            - domain: lock
-    door_sensor:
-      name: Door sensor
-      description: On means open.
-      selector:
-        entity:
-          filter:
-            - domain: binary_sensor
-    notify_target:
-      name: Notify action
-      description: For example notify.family. It must lead to the companion app.
-      selector:
-        text: {}
-    time_start:
-      name: Start
-      default: "22:00:00"
-      selector:
-        time: {}
-    time_end:
-      name: End
-      default: "06:00:00"
-      selector:
-        time: {}
-    unknown_delay:
-      name: Warn if the state is unknown for
-      description: >-
-        Short gaps are normal. After a start of Home Assistant it waits at
-        least 5 minutes.
-      default: 1
-      selector:
-        number:
-          min: 1
-          max: 60
-          unit_of_measurement: min
+    needed:
+      name: Door and notifications
+      input:
+        lock_entity:
+          name: Lock
+          selector:
+            entity:
+              filter:
+                - domain: lock
+        door_sensor:
+          name: Door sensor
+          description: On means open.
+          selector:
+            entity:
+              filter:
+                - domain: binary_sensor
+        notify_target:
+          name: Notify action
+          description: For example notify.family. It must lead to the companion app.
+          selector:
+            text: {}
 
-    notification_title:
-      name: Title of a warning
-      default: "Tür unsicher"
-      selector:
-        text: {}
-    message_door_open:
-      name: Text if open, but locked
-      default: "Die Tür ist offen, aber abgeschlossen."
-      selector:
-        text: {}
-    message_door_unlocked:
-      name: Text if closed, but not locked
-      default: "Die Tür ist zu, aber nicht abgeschlossen."
-      selector:
-        text: {}
-    message_door_open_unlocked:
-      name: Text if open and not locked
-      default: "Die Tür ist offen und nicht abgeschlossen."
-      selector:
-        text: {}
-    message_unknown:
-      name: Text if the state is unknown
-      default: "Zustand des Schlosses unbekannt, bitte prüfen."
-      selector:
-        text: {}
-    lock_action_title:
-      name: Text on the button
-      default: "Abschließen"
-      selector:
-        text: {}
-    notify_when_secure:
-      name: Notify when secure
-      description: If off, a warning only disappears.
-      default: true
-      selector:
-        boolean: {}
-    all_secure_title:
-      name: Title if secure
-      default: "Tür ist sicher"
-      selector:
-        text: {}
-    message_secure:
-      name: Text if secure
-      default: "Die Tür ist zu und abgeschlossen."
-      selector:
-        text: {}
+    times:
+      name: When to notify
+      collapsed: true
+      input:
+        time_start:
+          name: Start
+          default: "22:00:00"
+          selector:
+            time: {}
+        time_end:
+          name: End
+          default: "06:00:00"
+          selector:
+            time: {}
+        unknown_delay:
+          name: Warn if the state is unknown for
+          description: >-
+            Short gaps are normal. After a start of Home Assistant it waits at
+            least 5 minutes.
+          default: 1
+          selector:
+            number:
+              min: 1
+              max: 60
+              unit_of_measurement: min
+        notify_when_secure:
+          name: Notify when secure
+          description: If off, a warning only disappears.
+          default: true
+          selector:
+            boolean: {}
+
+    texts:
+      name: Texts
+      collapsed: true
+      input:
+        notification_title:
+          name: Title of a warning
+          default: "Tür unsicher"
+          selector:
+            text: {}
+        message_door_open:
+          name: Text if open, but locked
+          default: "Die Tür ist offen, aber abgeschlossen."
+          selector:
+            text: {}
+        message_door_unlocked:
+          name: Text if closed, but not locked
+          default: "Die Tür ist zu, aber nicht abgeschlossen."
+          selector:
+            text: {}
+        message_door_open_unlocked:
+          name: Text if open and not locked
+          default: "Die Tür ist offen und nicht abgeschlossen."
+          selector:
+            text: {}
+        message_unknown:
+          name: Text if the state is unknown
+          default: "Zustand des Schlosses unbekannt, bitte prüfen."
+          selector:
+            text: {}
+        lock_action_title:
+          name: Text on the button
+          default: "Abschließen"
+          selector:
+            text: {}
+        all_secure_title:
+          name: Title if secure
+          default: "Tür ist sicher"
+          selector:
+            text: {}
+        message_secure:
+          name: Text if secure
+          default: "Die Tür ist zu und abgeschlossen."
+          selector:
+            text: {}
 
 # One run lasts from the start to the end time. It remembers what was sent.
 mode: restart

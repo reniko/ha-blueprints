@@ -1,5 +1,5 @@
 blueprint:
-  name: Appliance notifications (v1.1.0)
+  name: Appliance notifications (v1.1.1)
   description: >
     Tells when a washing machine, a dryer or another appliance starts and when
     it is finished, from the power at its plug. The notification can show how
@@ -20,7 +20,7 @@ blueprint:
   homeassistant:
     min_version: "2024.10.0"
   input:
-    power_tracking:
+    devices:
       name: Devices
       input:
         power_sensor:
@@ -45,8 +45,41 @@ blueprint:
               filter:
                 - domain: input_text
 
+    notifications:
+      name: Notifications
+      input:
+        notification_target:
+          name: Notify action
+          description: For example notify.family.
+          selector:
+            text:
+        notify_start:
+          name: Notify at the start
+          default: true
+          selector:
+            boolean: {}
+        notify_end:
+          name: Notify at the end
+          default: true
+          selector:
+            boolean: {}
+        notification_channel:
+          name: Channel
+          description: Android notification channel.
+          default: "appliance"
+          selector:
+            text:
+        notification_tag:
+          name: Tag
+          description: >-
+            With a tag of its own, "finished" replaces "started" on the phone.
+          default: ""
+          selector:
+            text:
+
     thresholds:
       name: Start and end
+      collapsed: true
       input:
         power_threshold_start:
           name: Started above
@@ -86,75 +119,15 @@ blueprint:
               step: 0.1
               unit_of_measurement: min
 
-    notifications:
-      name: Notifications
-      input:
-        notification_target:
-          name: Notify action
-          description: For example notify.family.
-          selector:
-            text:
-        notification_channel:
-          name: Channel
-          description: Android notification channel.
-          default: "appliance"
-          selector:
-            text:
-        notification_tag:
-          name: Tag
-          description: >-
-            With a tag of its own, "finished" replaces "started" on the phone.
-          default: ""
-          selector:
-            text:
-        notify_start:
-          name: Notify at the start
-          default: true
-          selector:
-            boolean: {}
-        notification_title_start:
-          name: Title at the start
-          default: "Gerät läuft"
-          selector:
-            text:
-        notification_text_start:
-          name: Text at the start
-          default: "Das Gerät läuft jetzt"
-          selector:
-            text:
-        notify_end:
-          name: Notify at the end
-          default: true
-          selector:
-            boolean: {}
-        notification_title_end:
-          name: Title at the end
-          default: "Gerät fertig"
-          selector:
-            text:
-        notification_text_end:
-          name: Text at the end
-          default: "Das Gerät ist fertig"
-          selector:
-            text:
-
-    duration_tracking:
-      name: Duration
+    extras:
+      name: Duration, energy and number of runs
+      collapsed: true
       input:
         add_duration_tracking_to_end_notification:
           name: Show the duration at the end
           default: true
           selector:
             boolean: {}
-        duration_notification_text:
-          name: Text before the duration
-          default: "Dauer: "
-          selector:
-            text:
-
-    energy_tracking:
-      name: Energy
-      input:
         track_energy:
           name: Measure the energy of a run
           default: true
@@ -165,15 +138,6 @@ blueprint:
           default: true
           selector:
             boolean: {}
-        energy_notification_text:
-          name: Text before the energy
-          default: "Energieverbrauch: "
-          selector:
-            text:
-
-    cycle_tracking:
-      name: Number of runs
-      input:
         track_cycles:
           name: Count the runs
           description: The maintenance reminder needs this.
@@ -185,14 +149,10 @@ blueprint:
           default: true
           selector:
             boolean: {}
-        cycle_notification_text:
-          name: Text before the number
-          default: "Läufe: "
-          selector:
-            text:
 
     service_reminder:
       name: Maintenance reminder
+      collapsed: true
       input:
         notify_service_reminder:
           name: Remind of maintenance
@@ -209,23 +169,8 @@ blueprint:
               max: 1000
         service_notification_tag:
           name: Tag
-          description: Different from the tag above.
+          description: Different from the tag of the other notifications.
           default: ""
-          selector:
-            text:
-        service_notification_title:
-          name: Title
-          default: "Wartung fällig"
-          selector:
-            text:
-        service_notification_text:
-          name: Text
-          default: "Bitte den Filter reinigen"
-          selector:
-            text:
-        service_notification_reset_action_title:
-          name: Text on the button
-          default: "Erledigt"
           selector:
             text:
         service_notification_reset_action_name:
@@ -234,6 +179,61 @@ blueprint:
             Must be different in each automation, so that the button resets the
             right counter.
           default: "RESET_APPLIANCE_SERVICE_COUNTER"
+          selector:
+            text:
+
+    texts:
+      name: Texts
+      collapsed: true
+      input:
+        notification_title_start:
+          name: Title at the start
+          default: "Gerät läuft"
+          selector:
+            text:
+        notification_text_start:
+          name: Text at the start
+          default: "Das Gerät läuft jetzt"
+          selector:
+            text:
+        notification_title_end:
+          name: Title at the end
+          default: "Gerät fertig"
+          selector:
+            text:
+        notification_text_end:
+          name: Text at the end
+          default: "Das Gerät ist fertig"
+          selector:
+            text:
+        duration_notification_text:
+          name: Text before the duration
+          default: "Dauer: "
+          selector:
+            text:
+        energy_notification_text:
+          name: Text before the energy
+          default: "Energieverbrauch: "
+          selector:
+            text:
+        cycle_notification_text:
+          name: Text before the number
+          default: "Läufe: "
+          selector:
+            text:
+        service_notification_title:
+          name: Title of the maintenance reminder
+          default: "Wartung fällig"
+          selector:
+            text:
+        service_notification_text:
+          name: Text of the maintenance reminder
+          default: "Bitte den Filter reinigen"
+          selector:
+            text:
+        service_notification_reset_action_title:
+          name: Text on the button of the maintenance reminder
+          default: "Erledigt"
           selector:
             text:
 

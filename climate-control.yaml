@@ -1,5 +1,5 @@
 blueprint:
-  name: Climate control (v2.6.0)
+  name: Climate control (v2.6.1)
   description: >
     Keeps a room between two temperatures with an air conditioner, a heater at
     a switch, a fan at a switch, or any mix of them. Every few minutes it picks
@@ -29,239 +29,260 @@ blueprint:
   homeassistant:
     min_version: "2024.10.0"
   input:
-    climate_entity:
-      name: Climate entity
-      description: >-
-        Air conditioner for heating, cooling and ventilation. Optional if there
-        is a heater or a fan at a switch.
-      default: []
-      selector:
-        entity:
-          filter:
-            - domain: climate
-          multiple: true
-    climate_can_heat:
-      name: Climate entity can heat
-      description: >-
-        Turn off if it cannot heat, for example because it is defective. Only
-        matters without a heater switch, because that one heats alone.
-      default: true
-      selector:
-        boolean: {}
-    climate_can_cool:
-      name: Climate entity can cool
-      description: >-
-        Turn off if it cannot cool, for example because it is defective. It
-        then ventilates instead.
-      default: true
-      selector:
-        boolean: {}
-    heater_switch:
-      name: Heater switch
-      description: >-
-        Optional. Switch or plug of a heater. If set, it does all the heating
-        and the climate entity stays off meanwhile.
-      default: []
-      selector:
-        entity:
-          filter:
-            - domain: switch
-          multiple: true
-    vent_switch:
-      name: Ventilation switch
-      description: >-
-        Optional. Switch of a fan. It runs in the mode VENT, together with the
-        climate entity if there is one.
-      default: []
-      selector:
-        entity:
-          filter:
-            - domain: switch
-          multiple: true
+    needed:
+      name: Temperatures and time of the next run
+      input:
+        inside_temperature_sensor:
+          name: Inside temperature
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: temperature
+        outside_temperature_sensor:
+          name: Outside temperature
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: temperature
+        datetime_helper:
+          name: Time of the next run
+          description: Helper with date and time. The automation sets it.
+          selector:
+            entity:
+              filter:
+                - domain: input_datetime
 
-    inside_temperature_sensor:
-      name: Inside temperature
-      selector:
-        entity:
-          filter:
-            - domain: sensor
-              device_class: temperature
-    outside_temperature_sensor:
-      name: Outside temperature
-      selector:
-        entity:
-          filter:
-            - domain: sensor
-              device_class: temperature
-    weather_forecast_max_sensor:
-      name: Highest temperature of the day
-      description: Optional. Forecast, used to heat or cool early.
-      default: []
-      selector:
-        entity:
-          filter:
-            - domain: sensor
-              device_class: temperature
-          multiple: true
-    pv_surplus_enable_boolean:
-      name: PV energy to spare
+    devices:
+      name: Devices
       description: >-
-        Optional. Switch or helper that is on while there is PV energy to
-        spare, for example set by evcc. Empty: no early heating or cooling.
-      default: null
-      selector:
-        entity:
-          filter:
-            - domain: input_boolean
-            - domain: switch
-          multiple: false
-    pv_surplus_sensor:
-      name: PV surplus
-      description: Optional. Only shown in the logbook and in the notification.
-      default: []
-      selector:
-        entity:
-          filter:
-            - domain: sensor
-              device_class: power
-          multiple: true
+        At least one of the three: climate entity, heater switch, ventilation switch.
+      input:
+        climate_entity:
+          name: Climate entity
+          description: >-
+            Air conditioner for heating, cooling and ventilation. Optional if there
+            is a heater or a fan at a switch.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: climate
+              multiple: true
+        climate_can_heat:
+          name: Climate entity can heat
+          description: >-
+            Turn off if it cannot heat, for example because it is defective. Only
+            matters without a heater switch, because that one heats alone.
+          default: true
+          selector:
+            boolean: {}
+        climate_can_cool:
+          name: Climate entity can cool
+          description: >-
+            Turn off if it cannot cool, for example because it is defective. It
+            then ventilates instead.
+          default: true
+          selector:
+            boolean: {}
+        heater_switch:
+          name: Heater switch
+          description: >-
+            Optional. Switch or plug of a heater. If set, it does all the heating
+            and the climate entity stays off meanwhile.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: switch
+              multiple: true
+        vent_switch:
+          name: Ventilation switch
+          description: >-
+            Optional. Switch of a fan. It runs in the mode VENT, together with the
+            climate entity if there is one.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: switch
+              multiple: true
 
-    datetime_helper:
-      name: Time of the next run
-      description: Helper with date and time. The automation sets it.
-      selector:
-        entity:
-          filter:
-            - domain: input_datetime
-    change_frequency:
-      name: Time between two runs
-      default: 15
-      selector:
-        number:
-          min: 5
-          max: 120
-          unit_of_measurement: min
-          mode: slider
+    early:
+      name: Forecast and PV (optional)
+      description: To heat or cool early.
+      collapsed: true
+      input:
+        pv_surplus_enable_boolean:
+          name: PV energy to spare
+          description: >-
+            Optional. Switch or helper that is on while there is PV energy to
+            spare, for example set by evcc. Empty: no early heating or cooling.
+          default: null
+          selector:
+            entity:
+              filter:
+                - domain: input_boolean
+                - domain: switch
+              multiple: false
+        weather_forecast_max_sensor:
+          name: Highest temperature of the day
+          description: Optional. Forecast, used to heat or cool early.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: temperature
+              multiple: true
 
-    heating_threshold:
-      name: Always heat at or below
-      default: 10
-      selector:
-        number:
-          min: 0
-          max: 40
-          unit_of_measurement: "°C"
-          mode: slider
-    cooling_threshold:
-      name: Always cool at or above
-      default: 30
-      selector:
-        number:
-          min: 0
-          max: 40
-          unit_of_measurement: "°C"
-          mode: slider
-    preemptive_heating_threshold:
-      name: Heat early below
-      description: >-
-        Also the limit for a cold day in the forecast, and the outside
-        temperature from which ventilation replaces heating.
-      default: 18
-      selector:
-        number:
-          min: 0
-          max: 40
-          unit_of_measurement: "°C"
-          mode: slider
-    preemptive_heating_stop_threshold:
-      name: No heating on a cold day from
-      description: >-
-        On a cold day it heats early up to this inside temperature.
-      default: 26
-      selector:
-        number:
-          min: 0
-          max: 40
-          unit_of_measurement: "°C"
-          mode: slider
-    preemptive_cooling_threshold:
-      name: Cool early above
-      description: >-
-        Also the limit for a hot day in the forecast, and the outside
-        temperature up to which ventilation replaces cooling.
-      default: 28
-      selector:
-        number:
-          min: 0
-          max: 40
-          unit_of_measurement: "°C"
-          mode: slider
-    preemptive_cooling_stop_threshold:
-      name: No cooling on a hot day up to
-      description: >-
-        On a hot day it cools early down to this inside temperature.
-      default: 20
-      selector:
-        number:
-          min: 0
-          max: 40
-          unit_of_measurement: "°C"
-          mode: slider
-    ventilation_difference:
-      name: Difference for ventilation
-      description: >-
-        Between the limits it ventilates if the air outside is warmer or cooler
-        than inside by more than this.
-      default: 2
-      selector:
-        number:
-          min: 0
-          max: 10
-          unit_of_measurement: "K"
-          mode: slider
-    heating_temperature:
-      name: Target when the climate entity heats
-      default: 20
-      selector:
-        number:
-          min: 0
-          max: 40
-          unit_of_measurement: "°C"
-          mode: slider
-    cooling_temperature:
-      name: Target when the climate entity cools
-      default: 26
-      selector:
-        number:
-          min: 0
-          max: 40
-          unit_of_measurement: "°C"
-          mode: slider
+    limits:
+      name: Limits and targets
+      collapsed: true
+      input:
+        heating_threshold:
+          name: Always heat at or below
+          default: 10
+          selector:
+            number:
+              min: 0
+              max: 40
+              unit_of_measurement: "°C"
+              mode: slider
+        cooling_threshold:
+          name: Always cool at or above
+          default: 30
+          selector:
+            number:
+              min: 0
+              max: 40
+              unit_of_measurement: "°C"
+              mode: slider
+        preemptive_heating_threshold:
+          name: Heat early below
+          description: >-
+            Also the limit for a cold day in the forecast, and the outside
+            temperature from which ventilation replaces heating.
+          default: 18
+          selector:
+            number:
+              min: 0
+              max: 40
+              unit_of_measurement: "°C"
+              mode: slider
+        preemptive_heating_stop_threshold:
+          name: No heating on a cold day from
+          description: >-
+            On a cold day it heats early up to this inside temperature.
+          default: 26
+          selector:
+            number:
+              min: 0
+              max: 40
+              unit_of_measurement: "°C"
+              mode: slider
+        preemptive_cooling_threshold:
+          name: Cool early above
+          description: >-
+            Also the limit for a hot day in the forecast, and the outside
+            temperature up to which ventilation replaces cooling.
+          default: 28
+          selector:
+            number:
+              min: 0
+              max: 40
+              unit_of_measurement: "°C"
+              mode: slider
+        preemptive_cooling_stop_threshold:
+          name: No cooling on a hot day up to
+          description: >-
+            On a hot day it cools early down to this inside temperature.
+          default: 20
+          selector:
+            number:
+              min: 0
+              max: 40
+              unit_of_measurement: "°C"
+              mode: slider
+        ventilation_difference:
+          name: Difference for ventilation
+          description: >-
+            Between the limits it ventilates if the air outside is warmer or cooler
+            than inside by more than this.
+          default: 2
+          selector:
+            number:
+              min: 0
+              max: 10
+              unit_of_measurement: "K"
+              mode: slider
+        heating_temperature:
+          name: Target when the climate entity heats
+          default: 20
+          selector:
+            number:
+              min: 0
+              max: 40
+              unit_of_measurement: "°C"
+              mode: slider
+        cooling_temperature:
+          name: Target when the climate entity cools
+          default: 26
+          selector:
+            number:
+              min: 0
+              max: 40
+              unit_of_measurement: "°C"
+              mode: slider
+        change_frequency:
+          name: Time between two runs
+          default: 15
+          selector:
+            number:
+              min: 5
+              max: 120
+              unit_of_measurement: min
+              mode: slider
 
-    mode_helper:
-      name: Text helper for the mode
-      description: >-
-        Optional. Shows the mode on a dashboard. With it, a notification is
-        only sent when the mode changes, without it after every run.
-      default: []
-      selector:
-        entity:
-          filter:
-            - domain: input_text
-          multiple: true
-    notify_entity:
-      name: Notify
-      description: >-
-        Optional. A notify action such as notify.family, or a notify entity. A
-        notify action replaces the last notification, a notify entity does not.
-      default: []
-      selector:
-        text: {}
-    log_name:
-      name: Name in the logbook and in the notification
-      default: Climate Control
-      selector:
-        text: {}
+    notifications:
+      name: Notifications and dashboard (optional)
+      collapsed: true
+      input:
+        notify_entity:
+          name: Notify
+          description: >-
+            Optional. A notify action such as notify.family, or a notify entity. A
+            notify action replaces the last notification, a notify entity does not.
+          default: []
+          selector:
+            text: {}
+        mode_helper:
+          name: Text helper for the mode
+          description: >-
+            Optional. Shows the mode on a dashboard. With it, a notification is
+            only sent when the mode changes, without it after every run.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: input_text
+              multiple: true
+        pv_surplus_sensor:
+          name: PV surplus
+          description: Optional. Only shown in the logbook and in the notification.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: power
+              multiple: true
+        log_name:
+          name: Name in the logbook and in the notification
+          default: Climate Control
+          selector:
+            text: {}
 
 # A new run replaces one that hangs, for example in an action of a device
 mode: restart
